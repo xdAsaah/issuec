@@ -1,0 +1,291 @@
+{
+  "model": "qwen2.5:7b",
+  "base": "http://localhost:11434/v1",
+  "runs": 15,
+  "jsonExtractedRate": 1,
+  "schemaValidRate": 1,
+  "errorRate": 0,
+  "latencyMs": {
+    "p50": 1671,
+    "p90": 2435
+  },
+  "typeStability": {
+    "104": {
+      "types": [
+        "feature",
+        "feature",
+        "feature"
+      ],
+      "stable": true,
+      "scores": [
+        85,
+        85,
+        85
+      ]
+    },
+    "314": {
+      "types": [
+        "question",
+        "question",
+        "question"
+      ],
+      "stable": true,
+      "scores": [
+        85,
+        85,
+        75
+      ]
+    },
+    "371": {
+      "types": [
+        "feature",
+        "feature",
+        "feature"
+      ],
+      "stable": true,
+      "scores": [
+        95,
+        95,
+        95
+      ]
+    },
+    "381": {
+      "types": [
+        "bug",
+        "bug",
+        "bug"
+      ],
+      "stable": true,
+      "scores": [
+        95,
+        95,
+        95
+      ]
+    },
+    "463": {
+      "types": [
+        "bug",
+        "bug",
+        "bug"
+      ],
+      "stable": true,
+      "scores": [
+        95,
+        95,
+        95
+      ]
+    }
+  },
+  "rows": [
+    {
+      "issue": 463,
+      "run": 1,
+      "ms": 10049,
+      "promptTokens": 1514,
+      "completionTokens": 90,
+      "jsonExtracted": true,
+      "valid": true,
+      "problems": [],
+      "type": "bug",
+      "typeConfidence": 0.9,
+      "qualityScore": 95,
+      "rawHead": "{ \"type\": \"bug\", \"typeConfidence\": 0.9, \"qualityScore\": 95, \"qualityDeductions\": [ {\"reason\": \"缺少具体问题描述\", \"p"
+    },
+    {
+      "issue": 463,
+      "run": 2,
+      "ms": 1592,
+      "promptTokens": 1514,
+      "completionTokens": 92,
+      "jsonExtracted": true,
+      "valid": true,
+      "problems": [],
+      "type": "bug",
+      "typeConfidence": 0.9,
+      "qualityScore": 95,
+      "rawHead": "{ \"type\": \"bug\", \"typeConfidence\": 0.9, \"qualityScore\": 95, \"qualityDeductions\": [ {\"reason\": \"未提供具体问题描述\", \""
+    },
+    {
+      "issue": 463,
+      "run": 3,
+      "ms": 1528,
+      "promptTokens": 1514,
+      "completionTokens": 90,
+      "jsonExtracted": true,
+      "valid": true,
+      "problems": [],
+      "type": "bug",
+      "typeConfidence": 0.9,
+      "qualityScore": 95,
+      "rawHead": "{ \"type\": \"bug\", \"typeConfidence\": 0.9, \"qualityScore\": 95, \"qualityDeductions\": [ {\"reason\": \"缺少具体问题描述\", \"p"
+    },
+    {
+      "issue": 371,
+      "run": 1,
+      "ms": 1388,
+      "promptTokens": 1382,
+      "completionTokens": 55,
+      "jsonExtracted": true,
+      "valid": true,
+      "problems": [],
+      "type": "feature",
+      "typeConfidence": 0.95,
+      "qualityScore": 95,
+      "rawHead": "{ \"type\": \"feature\", \"typeConfidence\": 0.95, \"qualityScore\": 95, \"qualityDeductions\": [], \"gaps\": [], \"isLik"
+    },
+    {
+      "issue": 371,
+      "run": 2,
+      "ms": 942,
+      "promptTokens": 1382,
+      "completionTokens": 55,
+      "jsonExtracted": true,
+      "valid": true,
+      "problems": [],
+      "type": "feature",
+      "typeConfidence": 0.95,
+      "qualityScore": 95,
+      "rawHead": "{ \"type\": \"feature\", \"typeConfidence\": 0.95, \"qualityScore\": 95, \"qualityDeductions\": [], \"gaps\": [], \"isLik"
+    },
+    {
+      "issue": 371,
+      "run": 3,
+      "ms": 921,
+      "promptTokens": 1382,
+      "completionTokens": 55,
+      "jsonExtracted": true,
+      "valid": true,
+      "problems": [],
+      "type": "feature",
+      "typeConfidence": 0.95,
+      "qualityScore": 95,
+      "rawHead": "{ \"type\": \"feature\", \"typeConfidence\": 0.95, \"qualityScore\": 95, \"qualityDeductions\": [], \"gaps\": [], \"isLik"
+    },
+    {
+      "issue": 314,
+      "run": 1,
+      "ms": 1861,
+      "promptTokens": 440,
+      "completionTokens": 107,
+      "jsonExtracted": true,
+      "valid": true,
+      "problems": [],
+      "type": "question",
+      "typeConfidence": 0.9,
+      "qualityScore": 85,
+      "rawHead": "{ \"type\": \"question\", \"typeConfidence\": 0.9, \"qualityScore\": 85, \"qualityDeductions\": [ {\"reason\": \"问题描述不清晰\""
+    },
+    {
+      "issue": 314,
+      "run": 2,
+      "ms": 1852,
+      "promptTokens": 440,
+      "completionTokens": 108,
+      "jsonExtracted": true,
+      "valid": true,
+      "problems": [],
+      "type": "question",
+      "typeConfidence": 0.9,
+      "qualityScore": 85,
+      "rawHead": "{ \"type\": \"question\", \"typeConfidence\": 0.9, \"qualityScore\": 85, \"qualityDeductions\": [ {\"reason\": \"问题描述不清晰\""
+    },
+    {
+      "issue": 314,
+      "run": 3,
+      "ms": 2181,
+      "promptTokens": 440,
+      "completionTokens": 125,
+      "jsonExtracted": true,
+      "valid": true,
+      "problems": [],
+      "type": "question",
+      "typeConfidence": 0.9,
+      "qualityScore": 75,
+      "rawHead": "{ \"type\": \"question\", \"typeConfidence\": 0.9, \"qualityScore\": 75, \"qualityDeductions\": [ {\"reason\": \"问题描述不清晰\""
+    },
+    {
+      "issue": 104,
+      "run": 1,
+      "ms": 1671,
+      "promptTokens": 311,
+      "completionTokens": 91,
+      "jsonExtracted": true,
+      "valid": true,
+      "problems": [],
+      "type": "feature",
+      "typeConfidence": 0.9,
+      "qualityScore": 85,
+      "rawHead": "{ \"type\": \"feature\", \"typeConfidence\": 0.9, \"qualityScore\": 85, \"qualityDeductions\": [ {\"reason\": \"信息不完整\", \""
+    },
+    {
+      "issue": 104,
+      "run": 2,
+      "ms": 1604,
+      "promptTokens": 311,
+      "completionTokens": 91,
+      "jsonExtracted": true,
+      "valid": true,
+      "problems": [],
+      "type": "feature",
+      "typeConfidence": 0.9,
+      "qualityScore": 85,
+      "rawHead": "{ \"type\": \"feature\", \"typeConfidence\": 0.9, \"qualityScore\": 85, \"qualityDeductions\": [ {\"reason\": \"信息不完整\", \""
+    },
+    {
+      "issue": 104,
+      "run": 3,
+      "ms": 1574,
+      "promptTokens": 311,
+      "completionTokens": 91,
+      "jsonExtracted": true,
+      "valid": true,
+      "problems": [],
+      "type": "feature",
+      "typeConfidence": 0.9,
+      "qualityScore": 85,
+      "rawHead": "{ \"type\": \"feature\", \"typeConfidence\": 0.9, \"qualityScore\": 85, \"qualityDeductions\": [ {\"reason\": \"信息不完整\", \""
+    },
+    {
+      "issue": 381,
+      "run": 1,
+      "ms": 2435,
+      "promptTokens": 1851,
+      "completionTokens": 100,
+      "jsonExtracted": true,
+      "valid": true,
+      "problems": [],
+      "type": "bug",
+      "typeConfidence": 0.95,
+      "qualityScore": 95,
+      "rawHead": "{ \"type\": \"bug\", \"typeConfidence\": 0.95, \"qualityScore\": 95, \"qualityDeductions\": [ {\"reason\": \"缺少具体复现步骤中的环境"
+    },
+    {
+      "issue": 381,
+      "run": 2,
+      "ms": 1845,
+      "promptTokens": 1851,
+      "completionTokens": 102,
+      "jsonExtracted": true,
+      "valid": true,
+      "problems": [],
+      "type": "bug",
+      "typeConfidence": 0.95,
+      "qualityScore": 95,
+      "rawHead": "{ \"type\": \"bug\", \"typeConfidence\": 0.95, \"qualityScore\": 95, \"qualityDeductions\": [ {\"reason\": \"未提供具体复现步骤的详细"
+    },
+    {
+      "issue": 381,
+      "run": 3,
+      "ms": 2001,
+      "promptTokens": 1851,
+      "completionTokens": 111,
+      "jsonExtracted": true,
+      "valid": true,
+      "problems": [],
+      "type": "bug",
+      "typeConfidence": 0.95,
+      "qualityScore": 95,
+      "rawHead": "{ \"type\": \"bug\", \"typeConfidence\": 0.95, \"qualityScore\": 95, \"qualityDeductions\": [ {\"reason\": \"部分问题描述不够详细\","
+    }
+  ]
+}

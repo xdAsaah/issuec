@@ -1,0 +1,172 @@
+// 决策卡：六区块（SPEC §6.1 FR-01）。
+//
+// 展示原则：无证据的动作不展示（与 sanitizeTriageCard 形成双重保障）；
+// 低置信建议降级为「仅供参考」，弱化视觉权重。
+import { LOW_CONFIDENCE } from '@shared/constants';
+import type { TriageCard } from '@shared/types';
+
+const TYPE_LABEL: Record<TriageCard['type']['value'], string> = {
+  bug: 'Bug',
+  feature: '功能建议',
+  question: '提问',
+  docs: '文档',
+  security: '安全',
+  other: '其他',
+};
+
+const STAGE_LABEL: Record<string, string> = {
+  fetching: '拉取 issue',
+  evidence: '收集证据',
+  model: '模型判定',
+};
+
+const ACTION_LABEL: Record<string, string> = {
+  label: '标签',
+  assignee: '指派',
+  milestone: '里程碑',
+};
+
+interface Props {
+  card: TriageCard;
+  stage: string | null;
+  /** 只读模式下隐藏所有执行入口（ADR-019 护栏 1） */
+  readOnly: boolean;
+  onExecute: (action: TriageCard['actions'][number]) => void;
+}
+
+function Section({ title, children }: { title: string; children: React.ReactNode }) {
+  return (
+    <div className="card">
+      <div className="label">{title}</div>
+      {children}
+    </div>
+  );
+}
+
+export default function TriageCardView({ card, stage, readOnly, onExecute }: Props) {
+  const lowConfidence = card.type.confidence < LOW_CONFIDENCE;
+
+  return (
+    <>
+      <div className="card">
+        <h2 className="title">{card.issueTitle}</h2>
+        <div className="label">类型判定</div>
+        <div className="row">
+          <span className="badge">{TYPE_LABEL[card.type.value]}</span>
+          <span className="muted">置信度 {Math.round(card.type.confidence * 100)}%</span>
+        </div>
+        {lowConfidence && (
+          <div style={{ marginTop: 6 }}>
+            <span className="badge badge-low">低置信 · 仅供参考</span>
+          </div>
+        )}
+        {stage && (
+          <div className="steps" style={{ marginTop: 8 }}>
+            {(['fetching', 'evidence', 'model'] as const).map((s) => (
+              <span key={s} className={s === stage ? 'active' : ''}>
+                {STAGE_LABEL[s]}
+                {s !== 'model' ? ' ›' : ''}
+              </span>
+            ))}
+          </div>
+        )}
+      </div>
+
+      <Section title="信息完整度">
+        <div className="row">
+          <span className="muted">0–100</span>
+          <span className="score">{card.quality.score}</span>
+        </div>
+        {card.quality.gaps.length === 0 ? (
+          <div className="muted">未发现明显缺失</div>
+        ) : (
+          <ul style={{ margin: '6px 0 0', paddingLeft: 18 }}>
+            {card.quality.gaps.map((g) => (
+              <li key={g.field} className={g.severity === 'blocking' ? 'error' : 'muted'}>
+                {g.field}
+                {g.severity === 'blocking' ? '（阻塞）' : ''}
+              </li>
+            ))}
+          </ul>
+        )}
+      </Section>
+
+      {card.duplicates.length > 0 && (
+        <Section title={`可能重复（${card.duplicates.length}）`}>
+          {card.duplicates.map((d) => (
+            <div key={d.number} style={{ marginBottom: 8 }}>
+              <a
+                href={`https://github.com/${card.key.owner}/${card.key.repo}/issues/${d.number}`}
+                target="_blank"
+                rel="noreferrer"
+                style={{ color: 'inherit', fontWeight: 500 }}
+              >
+                #{d.number} {d.title}
+              </a>
+              <div className="muted" style={{ fontSize: 12 }}>
+                {Math.round(d.similarity * 100)}% · {d.reason}
+              </div>
+            </div>
+          ))}
+        </Section>
+      )}
+
+      {card.owners.length > 0 && (
+        <Section title="建议负责人">
+          {card.owners.map((o) => (
+            <div key={o.login} className="row" style={{ marginBottom: 4 }}>
+              <span>@{o.login}</span>
+              {o.module && <span className="muted">{o.module}</span>}
+            </div>
+          ))}
+        </Section>
+      )}
+
+      <Section title="建议动作">
+        {card.actions.length === 0 ? (
+          <div className="muted">无足够证据的动作建议</div>
+        ) : (
+          card.actions.map((a) => (
+            <div key={`${a.kind}-${a.value}`} className="row" style={{ marginBottom: 6 }}>
+              <span>
+                <span className="muted">{ACTION_LABEL[a.kind]} </span>
+                {a.value}
+              </span>
+              <span className="row" style={{ gap: 6 }}>
+                <span className={a.confidence < LOW_CONFIDENCE ? 'badge badge-low' : 'muted'}>
+                  {a.confidence < LOW_CONFIDENCE
+                    ? '仅供参考'
+                    : `${Math.round(a.confidence * 100)}%`}
+                </span>
+                {!readOnly && (
+                  <button style={{ padding: '2px 8px' }} onClick={() => onExecute(a)}>
+                    执行
+                  </button>
+                )}
+              </span>
+            </div>
+          ))
+        )}
+        {readOnly && card.actions.length > 0 && (
+          <div className="muted" style={{ fontSize: 11, marginTop: 6 }}>
+            当前为只读模式，关闭后可执行
+          </div>
+        )}
+      </Section>
+
+      <Section title={`证据（${card.evidence.length}）`}>
+        <div className="evidence">
+          {card.evidence.map((e) => (
+            <a key={e.id} href={e.url} target="_blank" rel="noreferrer" title={e.snippet ?? e.label}>
+              {e.label}
+            </a>
+          ))}
+        </div>
+      </Section>
+
+      <div className="muted" style={{ fontSize: 11 }}>
+        由 {card.model.name} 生成 · {new Date(card.generatedAt).toLocaleTimeString()}
+      </div>
+    </>
+  );
+}

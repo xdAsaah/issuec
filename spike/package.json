@@ -1,0 +1,15 @@
+{
+  "name": "issuec-spike",
+  "private": true,
+  "type": "module",
+  "version": "0.0.1",
+  "description": "M0 可行性验证脚本（可丢弃）",
+  "scripts": {
+    "fetch": "node scripts/fetch.mjs",
+    "signals": "node scripts/signals-demo.mjs",
+    "dup": "node scripts/dup-eval.mjs",
+    "model": "node scripts/model-probe.mjs",
+    "dom": "node scripts/dom-check.mjs",
+    "all": "node scripts/fetch.mjs && node scripts/dup-eval.mjs && node scripts/dom-check.mjs"
+  }
+}

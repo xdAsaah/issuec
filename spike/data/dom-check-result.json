@@ -1,0 +1,146 @@
+{
+  "page": "https://github.com/KKKKhazix/agent-autoloop/issues/463",
+  "checkedAt": "2026-12-06T11:19:02.526Z",
+  "signals": {
+    "hasReactRoot": true,
+    "hasDataTestId": 51,
+    "hasEmbeddedJson": true,
+    "htmlSizeKb": 229
+  },
+  "checks": [
+    {
+      "field": "issueTitle",
+      "note": "标题",
+      "primary": "data-testid=\"issue-title\"",
+      "primaryHit": true,
+      "fallbackHit": "<h1",
+      "ok": true,
+      "stability": "stable"
+    },
+    {
+      "field": "issueBody",
+      "note": "正文容器",
+      "primary": "data-testid=\"issue-body\"",
+      "primaryHit": true,
+      "fallbackHit": "markdown-body",
+      "ok": true,
+      "stability": "stable"
+    },
+    {
+      "field": "labels",
+      "note": "标签",
+      "primary": "data-testid=\"issue-labels\"",
+      "primaryHit": true,
+      "fallbackHit": "labels",
+      "ok": true,
+      "stability": "stable"
+    },
+    {
+      "field": "commentCount",
+      "note": "评论容器",
+      "primary": "data-testid=\"issue-viewer-comments-container\"",
+      "primaryHit": true,
+      "fallbackHit": "comments",
+      "ok": true,
+      "stability": "stable"
+    },
+    {
+      "field": "author",
+      "note": "作者",
+      "primary": "data-testid=\"issue-body-header-author\"",
+      "primaryHit": true,
+      "fallbackHit": "author",
+      "ok": true,
+      "stability": "stable"
+    },
+    {
+      "field": "stateBadge",
+      "note": "状态徽标",
+      "primary": "data-testid=\"header-state\"",
+      "primaryHit": true,
+      "fallbackHit": null,
+      "ok": true,
+      "stability": "stable"
+    },
+    {
+      "field": "assignee",
+      "note": "指派人（右侧栏）",
+      "primary": "data-testid=\"sidebar-assignees-section\"",
+      "primaryHit": true,
+      "fallbackHit": null,
+      "ok": true,
+      "stability": "stable"
+    },
+    {
+      "field": "milestone",
+      "note": "里程碑",
+      "primary": "data-testid=\"sidebar-milestones-section\"",
+      "primaryHit": true,
+      "fallbackHit": "milestone",
+      "ok": true,
+      "stability": "stable"
+    },
+    {
+      "field": "timeline",
+      "note": "时间线（关联 PR 来源）",
+      "primary": "data-testid=\"issue-timeline-container\"",
+      "primaryHit": true,
+      "fallbackHit": "timeline",
+      "ok": true,
+      "stability": "stable"
+    }
+  ],
+  "summary": {
+    "total": 9,
+    "ok": 9,
+    "primaryHit": 9,
+    "passRate": 1,
+    "primaryRate": 1
+  },
+  "listPage": {
+    "page": "https://github.com/KKKKhazix/agent-autoloop/issues?q=is%3Aissue",
+    "checks": [
+      {
+        "field": "listContainer",
+        "note": "行列表容器",
+        "primary": "data-listview-component=\"items-list\"",
+        "primaryHit": true,
+        "ok": true
+      },
+      {
+        "field": "rowItem",
+        "note": "单行容器",
+        "primary": "data-listview-item-title-container",
+        "primaryHit": true,
+        "ok": true
+      },
+      {
+        "field": "titleLink",
+        "note": "标题链接（含 issue 号）",
+        "primary": "data-testid=\"issue-listitem-title-link\"",
+        "primaryHit": true,
+        "ok": true
+      },
+      {
+        "field": "listSurface",
+        "note": "列表外壳",
+        "primary": "data-testid=\"issues-list-surface\"",
+        "primaryHit": true,
+        "ok": true
+      },
+      {
+        "field": "reactRoot",
+        "note": "React 根（MutationObserver 观察点）",
+        "primary": "react-app",
+        "primaryHit": true,
+        "ok": true
+      }
+    ],
+    "rowCountInHtml": 25,
+    "summary": {
+      "total": 5,
+      "ok": 5,
+      "passRate": 1
+    }
+  }
+}

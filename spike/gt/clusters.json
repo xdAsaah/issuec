@@ -1,0 +1,24 @@
+{
+  "_comment": "人工标注：同一簇内的 issue 在分诊时应互相被提示。type=duplicate 表示同一根因一次修复即关闭；type=related 表示同一类问题/同一子系统，值得一起看。",
+  "repo": "KKKKhazix/agent-autoloop",
+  "annotatedAt": "2026-12-06",
+  "clusters": [
+    { "id": "A", "type": "related", "topic": "UTF-16 截断切掉半个字符", "members": [348, 360, 372, 375] },
+    { "id": "B", "type": "related", "topic": "来源事件 id 被内部 id（timer/card）顶替", "members": [320, 332, 338] },
+    { "id": "C", "type": "related", "topic": "找不到 Agent 程序（PATH / 负缓存）", "members": [269, 346, 386] },
+    { "id": "D", "type": "related", "topic": "停止/unknown 状态机", "members": [394, 398, 405] },
+    { "id": "E", "type": "related", "topic": "Windows 上测试偶发失败", "members": [190, 194, 218] },
+    { "id": "F", "type": "related", "topic": "回执被截断/丢失", "members": [162, 175] },
+    { "id": "G", "type": "related", "topic": "一轮的成败判定（假成功/假失败）", "members": [21, 297] },
+    { "id": "H", "type": "related", "topic": "CLI init / 命令参数处理", "members": [232, 233, 234, 235] },
+    { "id": "I", "type": "related", "topic": "失败重试与成本策略", "members": [43, 207, 289, 370] },
+    { "id": "J", "type": "related", "topic": "会话续接（resume）", "members": [268, 325] },
+    { "id": "K", "type": "related", "topic": "可视化 / 界面类诉求", "members": [104, 253, 314] },
+    { "id": "L", "type": "duplicate", "topic": "第三方榜单/推荐类推广", "members": [90, 428] },
+    { "id": "M", "type": "related", "topic": "接入新 Agent / 执行后端", "members": [24, 192, 285, 323] },
+    { "id": "O", "type": "related", "topic": "飞书通道", "members": [226, 260, 335] },
+    { "id": "P", "type": "related", "topic": "Windows 服务安装/更新", "members": [173, 185, 208] },
+    { "id": "Q", "type": "related", "topic": "改规则字段后旧值仍生效", "members": [362, 363] },
+    { "id": "R", "type": "related", "topic": "status / doctor 展示", "members": [184, 230, 290] }
+  ]
+}

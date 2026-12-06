@@ -1,0 +1,383 @@
+// 领域类型与运行时校验（契约层，冻结后变更需走 ADR）。
+//
+// 设计取舍：以 Zod schema 为单一事实来源，TS 类型由 z.infer 导出。
+// 理由——SPEC §5.1 要求「Zod 与运行时双重校验」，若手写 interface 再手写 schema，
+// 两份定义必然漂移；单源可让编译器与运行时共用同一份约束。
+import { z } from 'zod';
+
+import { BODY_MIN_LENGTH, SCHEMA_VERSION } from './constants';
+
+// ---------- 基础枚举 ----------
+
+export const IssueTypeSchema = z.enum([
+  'bug',
+  'feature',
+  'question',
+  'docs',
+  'security',
+  'other',
+]);
+export type IssueType = z.infer<typeof IssueTypeSchema>;
+
+/** issue 的唯一标识。跨进程传递时以 `owner/repo#number` 作为缓存键。 */
+export const IssueKeySchema = z.object({
+  owner: z.string().min(1),
+  repo: z.string().min(1),
+  number: z.number().int().positive(),
+});
+export type IssueKey = z.infer<typeof IssueKeySchema>;
+
+export function issueKeyToString(key: IssueKey): string {
+  return `${key.owner}/${key.repo}#${key.number}`;
+}
+
+// ---------- 证据 ----------
+
+/** 证据来源类型。每条建议都必须能追溯到其中之一（SPEC §2.1 铁律 2）。 */
+export const EvidenceKindSchema = z.enum([
+  'issue',
+  'pr',
+  'file',
+  'codeowners',
+  'comment',
+  'template',
+]);
+export type EvidenceKind = z.infer<typeof EvidenceKindSchema>;
+
+export const EvidenceSchema = z.object({
+  /** 卡内唯一 id，被 SuggestedAction / OwnerSuggestion 引用 */
+  id: z.string().min(1),
+  kind: EvidenceKindSchema,
+  /** 展示文案，如 "CODEOWNERS: src/auth/**" */
+  label: z.string().min(1),
+  /** 可点击跳转地址 */
+  url: z.string().url(),
+  /** 原文片段，用于证明；无则不展示 */
+  snippet: z.string().optional(),
+});
+export type Evidence = z.infer<typeof EvidenceSchema>;
+
+// ---------- 重复候选 ----------
+
+export const DuplicateCandidateSchema = z.object({
+  number: z.number().int().positive(),
+  title: z.string(),
+  /** 0-1，归一化后的相似度 */
+  similarity: z.number().min(0).max(1),
+  /** 一句话相似理由 */
+  reason: z.string().min(1),
+  state: z.enum(['open', 'closed']),
+});
+export type DuplicateCandidate = z.infer<typeof DuplicateCandidateSchema>;
+
+// ---------- 信息缺口 ----------
+
+export const GapItemSchema = z.object({
+  /** 对应 issue 模板字段名 */
+  field: z.string().min(1),
+  description: z.string().min(1),
+  severity: z.enum(['blocking', 'nice-to-have']),
+});
+export type GapItem = z.infer<typeof GapItemSchema>;
+
+// ---------- 建议动作 ----------
+
+export const SuggestedActionSchema = z.object({
+  kind: z.enum(['label', 'assignee', 'milestone']),
+  value: z.string().min(1),
+  confidence: z.number().min(0).max(1),
+  /** 必须非空——无证据的动作在 sanitize 阶段被丢弃（ADR-008） */
+  evidenceIds: z.array(z.string().min(1)).min(1),
+});
+export type SuggestedAction = z.infer<typeof SuggestedActionSchema>;
+
+export const OwnerSuggestionSchema = z.object({
+  login: z.string().min(1),
+  /** 命中的模块或路径，如 "src/auth/**" */
+  module: z.string().optional(),
+  evidenceIds: z.array(z.string().min(1)).min(1),
+});
+export type OwnerSuggestion = z.infer<typeof OwnerSuggestionSchema>;
+
+// ---------- 质量评分 ----------
+
+export const QualityDeductionSchema = z.object({
+  reason: z.string().min(1),
+  /** 正数，表示扣掉多少分 */
+  points: z.number().int().positive(),
+});
+export type QualityDeduction = z.infer<typeof QualityDeductionSchema>;
+
+export const QualitySchema = z.object({
+  score: z.number().int().min(0).max(100),
+  gaps: z.array(GapItemSchema),
+  deductions: z.array(QualityDeductionSchema),
+});
+export type Quality = z.infer<typeof QualitySchema>;
+
+// ---------- 模型信息 ----------
+
+export const ModelProviderSchema = z.enum(['ollama', 'openai-compatible']);
+export type ModelProvider = z.infer<typeof ModelProviderSchema>;
+
+export const ModelConfigSchema = z.object({
+  provider: ModelProviderSchema,
+  /** 用户填写；Ollama 的常见值为 http://localhost:11434/v1 */
+  baseUrl: z.string().url(),
+  /** 不预置默认值（ADR-007） */
+  model: z.string().min(1),
+  /** Ollama 可留空 */
+  apiKey: z.string().optional(),
+  temperature: z.number().min(0).max(2).default(0.2),
+  maxTokens: z.number().int().positive().default(2000),
+});
+export type ModelConfig = z.infer<typeof ModelConfigSchema>;
+
+// ---------- 决策卡 ----------
+
+export const TriageCardSchema = z.object({
+  key: IssueKeySchema,
+  issueTitle: z.string(),
+  type: z.object({
+    value: IssueTypeSchema,
+    confidence: z.number().min(0).max(1),
+  }),
+  quality: QualitySchema,
+  duplicates: z.array(DuplicateCandidateSchema),
+  owners: z.array(OwnerSuggestionSchema),
+  actions: z.array(SuggestedActionSchema),
+  evidence: z.array(EvidenceSchema),
+  model: z.object({
+    provider: ModelProviderSchema,
+    name: z.string(),
+  }),
+  generatedAt: z.number().int(),
+  /** 提示词版本，用于判断缓存是否可复用 */
+  promptVersion: z.string(),
+});
+export type TriageCard = z.infer<typeof TriageCardSchema>;
+
+/**
+ * 强制 SPEC §5.1 的三条不变量，并丢弃违反项。
+ *
+ * 刻意做成「丢弃而非整卡失败」：单条建议无证据不应让整张卡不可用。
+ * 同时去重 evidence id，避免模型重复引用同一来源。
+ */
+export function sanitizeTriageCard(card: TriageCard): TriageCard {
+  const evidenceIds = new Set(card.evidence.map((e) => e.id));
+  const known = (ids: string[]) => ids.filter((id) => evidenceIds.has(id));
+
+  return {
+    ...card,
+    actions: card.actions
+      .map((a) => ({ ...a, evidenceIds: known(a.evidenceIds) }))
+      .filter((a) => a.evidenceIds.length > 0),
+    owners: card.owners
+      .map((o) => ({ ...o, evidenceIds: known(o.evidenceIds) }))
+      .filter((o) => o.evidenceIds.length > 0),
+  };
+}
+
+// ---------- 仓库语气画像 ----------
+
+export const RepoStyleSchema = z.object({
+  repo: z.string().min(1),
+  language: z.enum(['zh', 'en', 'mixed']),
+  greeting: z.enum(['none', 'handle', 'generic']),
+  tone: z.enum(['formal', 'neutral', 'casual']),
+  structure: z.object({
+    usesList: z.boolean(),
+    usesEmoji: z.boolean(),
+    usesCodeBlock: z.boolean(),
+  }),
+  closing: z.string().nullable(),
+  /** 高频语气短语，最多 5 条 */
+  phrases: z.array(z.string()).max(5),
+  /** 3-5 条原文，作为 few-shot */
+  examples: z.array(z.string()).max(5),
+  sampleSize: z.number().int().min(0),
+  /** low 表示样本不足，生成时降级为中性语气 */
+  confidence: z.enum(['high', 'low']),
+  generatedAt: z.number().int(),
+});
+export type RepoStyle = z.infer<typeof RepoStyleSchema>;
+
+// ---------- 设置与认证 ----------
+
+export const SignalModeSchema = z.enum(['cached-only', 'prefetch']);
+export type SignalMode = z.infer<typeof SignalModeSchema>;
+
+export const SettingsSchema = z.object({
+  model: ModelConfigSchema.nullable(),
+  /** 只读模式下 executor 拒绝一切写操作 */
+  readOnly: z.boolean(),
+  signalMode: SignalModeSchema,
+});
+export type Settings = z.infer<typeof SettingsSchema>;
+
+export const DEFAULT_SETTINGS: Settings = {
+  model: null,
+  readOnly: true,
+  signalMode: 'cached-only',
+};
+
+/** 发给 UI 的认证状态，**不含 token** */
+export const AuthStatusSchema = z.object({
+  connected: z.boolean(),
+  login: z.string().nullable(),
+  method: z.enum(['device-flow', 'pat']).nullable(),
+  scopes: z.array(z.string()),
+});
+export type AuthStatus = z.infer<typeof AuthStatusSchema>;
+
+/**
+ * 落盘的认证记录，含 token。
+ * 仅 background 可见，禁止进入任何消息应答（SPEC §8.3）。
+ */
+export const AuthRecordSchema = AuthStatusSchema.extend({
+  token: z.string().min(1),
+});
+export type AuthRecord = z.infer<typeof AuthRecordSchema>;
+
+/** 设备码授权中间态，供 AUTH_POLL 使用 */
+export const DeviceCodeSchema = z.object({
+  deviceCode: z.string().min(1),
+  userCode: z.string().min(1),
+  verificationUri: z.string().url(),
+  interval: z.number().int().positive(),
+  expiresAt: z.number().int(),
+});
+export type DeviceCode = z.infer<typeof DeviceCodeSchema>;
+
+// ---------- 存储封装 ----------
+
+/**
+ * 所有 storage 键统一包一层版本号（ADR-012）。
+ * 读取时版本不匹配则视为失效，避免旧结构反序列化成脏数据。
+ */
+export const StoredEnvelopeSchema = <T extends z.ZodTypeAny>(payload: T) =>
+  z.object({
+    schemaVersion: z.number().int(),
+    payload,
+  });
+
+export type StoredEnvelope<T> = {
+  schemaVersion: number;
+  payload: T;
+};
+
+export function wrapStored<T>(payload: T): StoredEnvelope<T> {
+  return { schemaVersion: SCHEMA_VERSION, payload };
+}
+
+// ---------- 分诊阶段 ----------
+
+/** 侧边栏进度条的三段（SPEC §8.2） */
+export const TriageStageSchema = z.enum(['fetching', 'evidence', 'model']);
+export type TriageStage = z.infer<typeof TriageStageSchema>;
+
+// ---------- 当前页面 issue（ADR-013） ----------
+
+/**
+ * content script 解析出的当前 issue。
+ * 不进入缓存——它随页面变化，只反映「用户此刻在看哪条」。
+ */
+export const CurrentIssueSchema = z.object({
+  key: IssueKeySchema,
+  /** 页面上的标题，用于侧边栏在数据拉回前先渲染骨架 */
+  title: z.string(),
+  /** 页面 URL，便于用户确认 */
+  url: z.string().url(),
+  detectedAt: z.number().int(),
+});
+export type CurrentIssue = z.infer<typeof CurrentIssueSchema>;
+
+// ---------- 任务状态（ADR-014） ----------
+
+/**
+ * 长任务的落盘状态。
+ *
+ * 存在的唯一目的：MV3 SW 被终止后，sidepanel 仍能知道「刚才那次分诊到底怎么样了」，
+ * 而不是永久停在 loading。注意它不保证任务续跑，只保证 UI 不卡死。
+ */
+export const JobStatusSchema = z.enum(['running', 'done', 'failed']);
+export type JobStatus = z.infer<typeof JobStatusSchema>;
+
+export const JobRecordSchema = z.object({
+  key: IssueKeySchema,
+  status: JobStatusSchema,
+  /** 仅 running 时有意义 */
+  stage: TriageStageSchema.nullable(),
+  startedAt: z.number().int(),
+  updatedAt: z.number().int(),
+  /** 失败时的错误码，供 UI 直接展示 */
+  errorCode: z.string().nullable(),
+  promptVersion: z.string(),
+});
+export type JobRecord = z.infer<typeof JobRecordSchema>;
+
+/** 缓存记录：比 JobRecord 多存一份卡片 */
+export const CacheRecordSchema = z.object({
+  card: TriageCardSchema,
+  cachedAt: z.number().int(),
+  /** 提示词版本，不一致则视为未命中（ADR-015） */
+  promptVersion: z.string(),
+  /** 模型标识，换模型后旧结论不可复用 */
+  modelKey: z.string(),
+});
+export type CacheRecord = z.infer<typeof CacheRecordSchema>;
+
+// ---------- 写操作（ADR-019） ----------
+
+/**
+ * 撤销记录：写操作前的状态快照。
+ *
+ * 撤销靠它反向执行。带有效期——过期后 issue 状态可能已被他人改变，
+ * 盲目回滚比不撤销更危险。
+ */
+export const UndoRecordSchema = z.object({
+  key: IssueKeySchema,
+  /** 被执行的动作 */
+  action: SuggestedActionSchema,
+  /** 执行前的值；null 表示「此前没有该 label/assignee/milestone」 */
+  previousValue: z.string().nullable(),
+  /** GraphQL node id，撤销时直接用，避免再查一次 */
+  issueNodeId: z.string().min(1),
+  /** 动作目标的 node id（label id / milestone id / login） */
+  targetId: z.string().min(1),
+  executedAt: z.number().int(),
+});
+export type UndoRecord = z.infer<typeof UndoRecordSchema>;
+
+/** 写操作执行结果 */
+export const ActionOutcomeSchema = z.object({
+  action: SuggestedActionSchema,
+  /** 是否已执行 */
+  applied: z.boolean(),
+  /** 可撤销时的记录；不可撤销为 null（如插入草稿本身不改变远端状态） */
+  undo: UndoRecordSchema.nullable(),
+});
+export type ActionOutcome = z.infer<typeof ActionOutcomeSchema>;
+
+/** 回复草稿 */
+export const CommentDraftSchema = z.object({
+  body: z.string().min(1),
+  /** 该草稿参考的语气画像；无画像时为 null */
+  styleConfidence: z.enum(['high', 'low', 'none']),
+  generatedAt: z.number().int(),
+});
+export type CommentDraft = z.infer<typeof CommentDraftSchema>;
+
+// ---------- 规则层输入 ----------
+
+/** 规则层质量评分的入参，与模型无关，可单测（SPEC §7.2） */
+export const QualityRuleInputSchema = z.object({
+  body: z.string(),
+  /** 模板要求的字段名列表 */
+  templateFields: z.array(z.string()),
+  /** 正文中实际出现的字段名 */
+  presentFields: z.array(z.string()),
+});
+export type QualityRuleInput = z.infer<typeof QualityRuleInputSchema>;
+
+export const BODY_LENGTH_FLOOR = BODY_MIN_LENGTH;

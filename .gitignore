@@ -1,0 +1,17 @@
+node_modules/
+dist/
+.screenshots/
+.trae-html-share-packages/
+*.log
+
+# spike 的原始抓取产物（体积大，可重新生成）
+spike/data/*.html
+spike/data/*.txt
+spike/data/comments.json
+spike/data/meta.json
+spike/data/prs.json
+
+# 以下为测试固定数据，必须入库（tests/eval 依赖）：
+#   spike/data/issues.json     语料
+#   spike/gt/clusters.json     人工标注
+#   spike/data/*-result.json   评测产物快照
