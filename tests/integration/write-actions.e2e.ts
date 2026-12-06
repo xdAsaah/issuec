@@ -16,7 +16,10 @@ import { __clearMemoryStorage } from '../../src/background/storage';
 import { DEFAULT_SETTINGS } from '../../src/shared/types';
 import type { IssueKey } from '../../src/shared/types';
 
-const REPO = { owner: 'KKKKhazix', repo: 'agent-autoloop' };
+// 测试目标仓库由环境变量指定，默认不指向任何真实仓库。
+// 必须在自己的仓库上验证——写操作测试不应触碰他人仓库。
+const [OWNER, REPO_NAME] = (process.env.E2E_WRITE_REPO ?? '').split('/');
+const REPO = { owner: OWNER ?? '', repo: REPO_NAME ?? '' };
 const TEST_ISSUE = Number(process.env.E2E_WRITE_ISSUE ?? 0);
 
 function ghToken(): string | null {
@@ -28,8 +31,9 @@ function ghToken(): string | null {
 }
 
 const TOKEN = ghToken();
-// 必须显式设置环境变量才执行写操作——防止误触发
-const ENABLED = Boolean(TOKEN) && Number.isFinite(TEST_ISSUE) && TEST_ISSUE > 0;
+// 必须显式设置仓库与 issue 编号才执行写操作——防止误触发到错误仓库
+const ENABLED =
+  Boolean(TOKEN) && Boolean(REPO.owner) && Boolean(REPO.repo) && Number.isFinite(TEST_ISSUE) && TEST_ISSUE > 0;
 
 describe.skipIf(!ENABLED)('M2 门禁：写操作与撤销（真实 GitHub）', () => {
   const key: IssueKey = { ...REPO, number: TEST_ISSUE };
@@ -119,8 +123,8 @@ describe.skipIf(ENABLED)('M2 门禁（已跳过）', () => {
   it('说明跳过原因', () => {
     console.log(
       `\n[跳过] 写操作测试需要显式开启：\n` +
-        `  token=${Boolean(TOKEN)}  E2E_WRITE_ISSUE=${TEST_ISSUE}\n` +
-        `  运行方式：$env:E2E_WRITE_ISSUE=463; pnpm test:e2e`
+        `  token=${Boolean(TOKEN)}  repo=${process.env.E2E_WRITE_REPO ?? '(未设置)'}  issue=${TEST_ISSUE}\n` +
+        `  运行方式：$env:E2E_WRITE_REPO="owner/repo"; $env:E2E_WRITE_ISSUE=1; pnpm test:e2e`
     );
     expect(true).toBe(true);
   });
