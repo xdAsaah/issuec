@@ -105,6 +105,54 @@ describe('other 类型不给动作（T3.3）', () => {
   });
 });
 
+describe('动作置信度不得超过类型置信度', () => {
+  it('类型置信度低时，label 动作置信度同步被压低', async () => {
+    // 真实 issue #2 暴露：模型判 bug 但置信度仅 0.4，
+    // 而 toSuggestedActions 固定给 label 0.8，导致低置信判断仍可进批量执行队列。
+    globalThis.fetch = (async (url: string, init?: RequestInit) => {
+      const body = String(init?.body ?? '');
+      if (String(url).includes('chat/completions') || body.includes('chat/completions')) {
+        return new Response(
+          JSON.stringify(
+            modelResponse({
+              type: 'bug',
+              typeConfidence: 0.4,
+              typeRationale: '像是报错但不确定',
+              qualityAdjustment: 0,
+              qualityReason: '',
+              semanticGaps: [],
+              isLikelyAiGenerated: false,
+              duplicates: [],
+              owners: [],
+              labels: ['bug'],
+            })
+          ),
+          { status: 200 }
+        );
+      }
+      if (body.includes('search')) {
+        return new Response(JSON.stringify({ data: { search: { nodes: [] } } }), { status: 200 });
+      }
+      return new Response(
+        JSON.stringify(
+          bundleResponse({ title: '草稿插入时报错', body: '复现步骤：1. 打开 2. 点击。预期：成功。实际：报错。' })
+        ),
+        { status: 200 }
+      );
+    }) as typeof fetch;
+
+    const card = await triageIssue(KEY, { token: 't', model: MODEL });
+    expect(card.type.value).toBe('bug');
+    expect(card.type.confidence).toBeLessThanOrEqual(0.5);
+
+    for (const action of card.actions) {
+      expect(action.confidence).toBeLessThanOrEqual(card.type.confidence);
+    }
+    // 关键：低置信动作不得进入批量执行队列
+    expect(card.actions.filter((a) => a.confidence >= 0.8)).toHaveLength(0);
+  });
+});
+
 describe('垃圾 issue 短路（T3.1）', () => {
   it('推广 issue 不调用模型，直接归 other 且无动作', async () => {
     let modelCalls = 0;

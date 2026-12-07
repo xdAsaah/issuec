@@ -142,7 +142,7 @@ export async function triageIssue(key: IssueKey, deps: TriageDeps): Promise<Tria
   // 动作候选依赖最终类型：规则先验可能判为 other（如中文标题未命中关键词），
   // 而模型能正确判为 bug。若用先验类型生成候选，模型挑对了也没有候选可选。
   const actionCandidates = collectActionCandidates(type.value, bundle, ownerPool);
-  const rawActions = finalizeActions(actionCandidates, judgement, evidence);
+  const rawActions = finalizeActions(actionCandidates, judgement, evidence, type.confidence);
 
   // 应用用户的历史否决（T3.4）：被否决过的建议降低置信度，
   // 降到低置信区间后 UI 自然不再给执行入口。
@@ -336,7 +336,8 @@ function collectActionCandidates(
 function finalizeActions(
   candidates: ActionCandidate[],
   judgement: FullJudgement | null,
-  evidence: Evidence[]
+  evidence: Evidence[],
+  typeConfidence: number
 ): SuggestedAction[] {
   const available = new Set(evidence.map((e) => e.id));
 
@@ -353,7 +354,14 @@ function finalizeActions(
   if (available.has(EVIDENCE_IDS.codeowners)) ids.assignee = EVIDENCE_IDS.codeowners;
   if (available.has(EVIDENCE_IDS.milestone)) ids.milestone = EVIDENCE_IDS.milestone;
 
-  return toSuggestedActions(filtered, ids);
+  // 动作置信度不得高于类型置信度（真实 issue #2 暴露）：
+  // label 动作是由类型推导出来的，类型都不确定时，动作不可能更确定。
+  // 否则会出现「类型 bug 0.4，但加 bug 标签 0.8」并进入批量执行队列——
+  // 等于把「我猜是 bug」包装成「确定是 bug」。
+  return toSuggestedActions(filtered, ids).map((a) => ({
+    ...a,
+    confidence: Math.min(a.confidence, typeConfidence),
+  }));
 }
 
 // ---------- 合并 ----------
