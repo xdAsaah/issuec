@@ -26,6 +26,8 @@ export default function App() {
     settings,
     auth,
     pendingAction,
+    batchQueue,
+    batchDone,
     actionBusy,
     undoToast,
     actionMessage,
@@ -37,6 +39,7 @@ export default function App() {
     saveSettings,
     loginPat,
     requestAction,
+    requestHighConfidenceActions,
     cancelAction,
     confirmAction,
     undoLast,
@@ -51,6 +54,26 @@ export default function App() {
   useEffect(() => {
     void init();
   }, [init]);
+
+  // 保留滚动位置（T3.10）：侧边栏关闭再打开时回到上次浏览位置，
+  // 而不是每次重置到顶部。用 sessionStorage——只跨本次浏览器会话有效。
+  const [scrollRestored, setScrollRestored] = useState(false);
+  useEffect(() => {
+    const onScroll = (): void => {
+      sessionStorage.setItem('issuec:scrollY', String(window.scrollY));
+    };
+    window.addEventListener('scroll', onScroll, { passive: true });
+    return () => window.removeEventListener('scroll', onScroll);
+  }, []);
+
+  // 卡片渲染完成后才恢复：内容未渲染时页面高度不足，滚动会被截断
+  useEffect(() => {
+    if (scrollRestored) return;
+    if (phase !== 'ready' && phase !== 'error') return;
+    const saved = Number(sessionStorage.getItem('issuec:scrollY') ?? '0');
+    if (saved > 0) requestAnimationFrame(() => window.scrollTo(0, saved));
+    setScrollRestored(true);
+  }, [phase, scrollRestored]);
 
   // 侧边栏常驻时用户可能切换标签页 / 切换 issue，SPA 不会通知侧边栏。
   // 监听标签页激活与页面 URL 变化，主动重新识别（ADR-022）。
@@ -150,6 +173,7 @@ export default function App() {
                 readOnly={settings?.readOnly ?? true}
                 onExecute={requestAction}
                 onDismiss={dismissSuggestion}
+                onExecuteAll={requestHighConfidenceActions}
                 elapsedMs={elapsedMs}
               />
               {currentIssue && (
@@ -181,6 +205,8 @@ export default function App() {
           onConfirm={confirmAction}
           onCancel={cancelAction}
           busy={actionBusy}
+          remaining={batchQueue.length}
+          done={batchDone}
         />
       )}
 

@@ -85,6 +85,13 @@ export const MODEL_TIMEOUT_MS = 30_000;
 /** 低置信阈值：低于此值的建议降级为「仅供参考」（SPEC §8.2） */
 export const LOW_CONFIDENCE = 0.6;
 
+/**
+ * 高置信阈值：达到此值才允许进入「一键批量执行」队列（T3.5）。
+ *
+ * 刻意高于 LOW_CONFIDENCE：批量操作的影响面更大，门槛必须更严。
+ */
+export const HIGH_CONFIDENCE = 0.8;
+
 /** 当前提示词版本，参与缓存键（SPEC §5.1） */
 export const PROMPT_VERSION = 'v1';
 

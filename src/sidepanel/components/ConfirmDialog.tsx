@@ -16,13 +16,27 @@ interface Props {
   onConfirm: () => void;
   onCancel: () => void;
   busy: boolean;
+  /** 批量执行时剩余待确认数量（T3.5）；0 表示单条执行 */
+  remaining?: number;
+  /** 本批已完成数量 */
+  done?: number;
 }
 
-export default function ConfirmDialog({ issueKey, action, onConfirm, onCancel, busy }: Props) {
+export default function ConfirmDialog({
+  issueKey,
+  action,
+  onConfirm,
+  onCancel,
+  busy,
+  remaining = 0,
+  done = 0,
+}: Props) {
+  const isBatch = remaining > 0 || done > 0;
+
   return (
     <div className="overlay" role="dialog" aria-modal="true" aria-label="确认写操作">
       <div className="dialog">
-        <h2 className="title">确认操作</h2>
+        <h2 className="title">{isBatch ? `批量执行 · 第 ${done + 1} 项` : '确认操作'}</h2>
 
         <div className="dialog-body">
           <div>
@@ -38,16 +52,22 @@ export default function ConfirmDialog({ issueKey, action, onConfirm, onCancel, b
           </div>
         </div>
 
-        <div className="muted" style={{ fontSize: 12, marginTop: 10 }}>
+        {isBatch && (
+          <div className="muted" style={{ fontSize: 12, marginTop: 8 }}>
+            本批还剩 {remaining} 项待确认，取消将终止剩余操作。
+          </div>
+        )}
+
+        <div className="muted" style={{ fontSize: 12, marginTop: 8 }}>
           执行后 5 分钟内可撤销。
         </div>
 
         <div className="dialog-actions">
           <button onClick={onCancel} disabled={busy}>
-            取消
+            {isBatch ? '中止批量' : '取消'}
           </button>
           <button className="primary" onClick={onConfirm} disabled={busy}>
-            {busy ? '执行中…' : '确认执行'}
+            {busy ? '执行中…' : isBatch ? '确认并继续' : '确认执行'}
           </button>
         </div>
       </div>

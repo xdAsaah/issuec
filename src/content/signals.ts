@@ -83,6 +83,22 @@ const CSS = `
 .issuec-detail[hidden] {
   display: none;
 }
+.issuec-dismiss {
+  display: block;
+  width: 100%;
+  margin-top: 6px;
+  padding: 2px 0;
+  border: 1px solid #d1d9e0;
+  border-radius: 4px;
+  background: transparent;
+  color: #59636e;
+  font-size: 11px;
+  cursor: pointer;
+}
+.issuec-dismiss:hover {
+  border-color: #cf222e;
+  color: #cf222e;
+}
 @media (prefers-color-scheme: dark) {
   .issuec-chip {
     border-color: #30363d;
@@ -98,6 +114,14 @@ const CSS = `
     background: #0d1117;
     color: #e6edf3;
     box-shadow: 0 4px 12px rgba(0, 0, 0, 0.6);
+  }
+  .issuec-dismiss {
+    border-color: #30363d;
+    color: #9198a1;
+  }
+  .issuec-dismiss:hover {
+    border-color: #f85149;
+    color: #f85149;
   }
 }
 `;
@@ -121,7 +145,7 @@ function findAnchor(row: HTMLElement): HTMLElement | null {
   return row.querySelector<HTMLElement>('a[href*="/issues/"]');
 }
 
-function buildDetail(doc: Document, card: TriageCard): HTMLElement {
+function buildDetail(doc: Document, card: TriageCard, onDismiss: () => void): HTMLElement {
   const box = doc.createElement('div');
   box.className = 'issuec-detail';
 
@@ -146,6 +170,18 @@ function buildDetail(doc: Document, card: TriageCard): HTMLElement {
     line(`建议动作：${card.actions.map((a) => `${a.kind}:${a.value}`).join('、')}`);
   }
 
+  // 扫积压时快速排除误判：隐藏后本页不再显示该行徽标（T3.9）
+  const dismiss = doc.createElement('button');
+  dismiss.className = 'issuec-dismiss';
+  dismiss.textContent = '隐藏此标记';
+  dismiss.title = '判定不准确，本次浏览不再显示';
+  dismiss.addEventListener('click', (e) => {
+    e.preventDefault();
+    e.stopPropagation();
+    onDismiss();
+  });
+  box.appendChild(dismiss);
+
   // 点击展开区域时不应触发外层徽标的再次切换
   box.addEventListener('click', (e) => e.stopPropagation());
   return box;
@@ -155,8 +191,14 @@ function buildDetail(doc: Document, card: TriageCard): HTMLElement {
  * 渲染分析结果徽标。
  *
  * 同一行重复调用会先移除旧徽标再插入，因此可安全用于「分析中 → 出结果」的替换。
+ *
+ * @param onDismiss 用户点击「隐藏此标记」时调用；不传则不显示该按钮
  */
-export function renderSignal(row: HTMLElement, card: TriageCard): void {
+export function renderSignal(
+  row: HTMLElement,
+  card: TriageCard,
+  onDismiss?: () => void
+): void {
   const doc = row.ownerDocument;
   ensureStyle(doc);
 
@@ -187,7 +229,10 @@ export function renderSignal(row: HTMLElement, card: TriageCard): void {
     badge.appendChild(dup);
   }
 
-  const detail = buildDetail(doc, card);
+  const detail = buildDetail(doc, card, () => {
+    badge.remove();
+    onDismiss?.();
+  });
   detail.hidden = true;
   badge.appendChild(detail);
 

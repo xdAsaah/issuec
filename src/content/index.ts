@@ -46,6 +46,34 @@ let lastSignature = '';
 let lastScanMode: Settings['signalMode'] = 'cached-only';
 let scanTimer: ReturnType<typeof setTimeout> | null = null;
 
+/**
+ * 用户在本页手动隐藏的徽标（T3.9）。
+ *
+ * 用 sessionStorage 而非落盘：这是「本次浏览的临时过滤」，
+ * 刷新页面即恢复——避免一次误点导致永久看不到某条 issue 的标记。
+ */
+const HIDDEN_KEY = 'issuec:hiddenSignals';
+const hiddenKeys = new Set<string>(
+  (() => {
+    try {
+      const raw = sessionStorage.getItem(HIDDEN_KEY);
+      return raw ? (JSON.parse(raw) as string[]) : [];
+    } catch {
+      return [];
+    }
+  })()
+);
+
+function hideSignal(key: IssueKey): void {
+  const id = issueKeyToString(key);
+  hiddenKeys.add(id);
+  try {
+    sessionStorage.setItem(HIDDEN_KEY, JSON.stringify([...hiddenKeys]));
+  } catch {
+    // 隐私模式下 sessionStorage 可能不可写，忽略即可
+  }
+}
+
 function sendRequest(req: Request): Promise<Response | null> {
   return new Promise((resolve) => {
     chrome.runtime.sendMessage(req, (raw: unknown) => {
@@ -67,7 +95,7 @@ async function analyzeOne(key: IssueKey): Promise<void> {
   if (!row?.isConnected) return;
 
   if (res?.type === 'TRIAGE_RESULT') {
-    renderSignal(row, res.card);
+    renderSignal(row, res.card, () => hideSignal(key));
   } else {
     // 失败时把「分析中」复位，否则用户会以为还在跑
     resetPending(row, () => void analyzeOne(key));
@@ -120,11 +148,15 @@ async function scanList(): Promise<void> {
   if (settings.signalMode === 'cached-only') {
     // 按需模式：未命中缓存的行给出「分析」入口，用户点了才花钱
     for (const row of rows) {
+      if (hiddenKeys.has(issueKeyToString(row.key))) continue;
       renderPending(row.element, () => void analyzeOne(row.key));
     }
   } else {
     // 预取模式：后台已在排队，未出结果的行先显示「分析中」
-    for (const row of rows) renderBusy(row.element);
+    for (const row of rows) {
+      if (hiddenKeys.has(issueKeyToString(row.key))) continue;
+      renderBusy(row.element);
+    }
   }
 }
 
@@ -206,14 +238,17 @@ chrome.runtime.onMessage.addListener((message, _sender, sendResponse) => {
 
   // 列表页信号灯结果：background 通过 tabs.sendMessage 回推到本标签页
   if (message?.type === 'SIGNAL_RESULT') {
-    const row = rowByKey.get(issueKeyToString(message.key))?.element;
-    if (row?.isConnected) renderSignal(row, message.card);
+    const id = issueKeyToString(message.key);
+    if (hiddenKeys.has(id)) return false;
+    const row = rowByKey.get(id)?.element;
+    if (row?.isConnected) renderSignal(row, message.card, () => hideSignal(message.key));
     return false;
   }
 
   // 预取整批结束：仍未出结果的行（失败或被跳过）改为可点击的「分析」
   if (message?.type === 'BATCH_DONE' && lastScanMode === 'prefetch') {
     for (const { key, element } of rowByKey.values()) {
+      if (hiddenKeys.has(issueKeyToString(key))) continue;
       if (element.isConnected) finalizeBusy(element, () => void analyzeOne(key));
     }
     return false;

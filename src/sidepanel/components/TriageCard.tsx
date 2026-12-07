@@ -2,7 +2,7 @@
 //
 // 展示原则：无证据的动作不展示（与 sanitizeTriageCard 形成双重保障）；
 // 低置信建议降级为「仅供参考」，弱化视觉权重。
-import { LOW_CONFIDENCE } from '@shared/constants';
+import { HIGH_CONFIDENCE, LOW_CONFIDENCE } from '@shared/constants';
 import type { TriageCard } from '@shared/types';
 
 const TYPE_LABEL: Record<TriageCard['type']['value'], string> = {
@@ -34,6 +34,8 @@ interface Props {
   onExecute: (action: TriageCard['actions'][number]) => void;
   /** 否决一条建议，用于后续降权（T3.4） */
   onDismiss: (kind: TriageCard['actions'][number]['kind'], value: string) => void;
+  /** 批量执行全部高置信动作（T3.5） */
+  onExecuteAll: () => void;
   /** 本次分诊耗时，用于展示「本地模型 · 4.2s」（T3.8） */
   elapsedMs?: number | null;
 }
@@ -53,11 +55,16 @@ export default function TriageCardView({
   readOnly,
   onExecute,
   onDismiss,
+  onExecuteAll,
   elapsedMs,
 }: Props) {
   const lowConfidence = card.type.confidence < LOW_CONFIDENCE;
   /** 证据 id → snippet，供建议旁内联展示来源（T3.6） */
   const snippetById = new Map(card.evidence.map((e) => [e.id, e.snippet ?? e.label]));
+  /** 高置信动作数，决定是否显示「全部执行」入口（T3.5） */
+  const highConfidenceCount = card.actions.filter(
+    (a) => a.confidence >= HIGH_CONFIDENCE
+  ).length;
 
   return (
     <>
@@ -185,6 +192,16 @@ export default function TriageCardView({
         {readOnly && card.actions.length > 0 && (
           <div className="muted" style={{ fontSize: 11, marginTop: 6 }}>
             当前为只读模式，关闭后可执行
+          </div>
+        )}
+        {!readOnly && highConfidenceCount >= 2 && (
+          <div className="row" style={{ marginTop: 8 }}>
+            <button className="primary" style={{ padding: '2px 10px' }} onClick={onExecuteAll}>
+              全部执行（{highConfidenceCount} 项高置信）
+            </button>
+            <span className="muted" style={{ fontSize: 11 }}>
+              仍会逐条确认
+            </span>
           </div>
         )}
       </Section>

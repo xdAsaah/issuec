@@ -13,6 +13,7 @@ import type {
   TriageStage,
   UndoRecord,
 } from '@shared/types';
+import { HIGH_CONFIDENCE } from '@shared/constants';
 import { ApiError, call, subscribe } from './api';
 
 type Phase = 'idle' | 'loading' | 'ready' | 'error';
@@ -74,6 +75,10 @@ interface State {
 
   /** 待确认的动作（非 null 时弹确认框） */
   pendingAction: SuggestedAction | null;
+  /** 批量执行队列：确认一条后自动弹出下一条（T3.5） */
+  batchQueue: SuggestedAction[];
+  /** 本批已完成的数量，用于展示进度 */
+  batchDone: number;
   actionBusy: boolean;
   undoToast: UndoToast | null;
   actionMessage: string | null;
@@ -91,6 +96,8 @@ interface State {
   loginPat: (token: string) => Promise<void>;
 
   requestAction: (action: SuggestedAction) => void;
+  /** 把所有高置信动作排入队列，逐条确认（T3.5） */
+  requestHighConfidenceActions: () => void;
   cancelAction: () => void;
   confirmAction: () => Promise<void>;
   undoLast: () => Promise<void>;
@@ -111,6 +118,8 @@ export const useStore = create<State>((set, get) => ({
   settings: null,
   auth: null,
   pendingAction: null,
+  batchQueue: [],
+  batchDone: 0,
   actionBusy: false,
   undoToast: null,
   actionMessage: null,
@@ -276,11 +285,42 @@ export const useStore = create<State>((set, get) => ({
       set({ actionMessage: '当前为只读模式，请先在设置中关闭' });
       return;
     }
-    set({ pendingAction: action, actionMessage: null });
+    set({ pendingAction: action, actionMessage: null, batchQueue: [], batchDone: 0 });
+  },
+
+  requestHighConfidenceActions() {
+    const { card, settings } = get();
+    if (settings?.readOnly) {
+      set({ actionMessage: '当前为只读模式，请先在设置中关闭' });
+      return;
+    }
+    if (!card) return;
+
+    // 只排高置信且非低置信的动作；低置信本来就没有执行入口
+    const queue = card.actions.filter((a) => a.confidence >= HIGH_CONFIDENCE);
+    if (queue.length === 0) {
+      set({ actionMessage: '没有可批量执行的高置信动作' });
+      return;
+    }
+
+    const [first, ...rest] = queue;
+    set({
+      pendingAction: first ?? null,
+      batchQueue: rest,
+      batchDone: 0,
+      actionMessage: `批量执行 ${queue.length} 项，逐条确认`,
+    });
   },
 
   cancelAction() {
-    set({ pendingAction: null });
+    const { batchQueue } = get();
+    // 中途取消：整批终止，已执行的保留（可逐条撤销）
+    set({
+      pendingAction: null,
+      batchQueue: [],
+      batchDone: 0,
+      ...(batchQueue.length ? { actionMessage: '已中止批量执行，已执行项仍可撤销' } : {}),
+    });
   },
 
   async confirmAction() {
@@ -298,8 +338,13 @@ export const useStore = create<State>((set, get) => ({
       if (res.type === 'ACTION_RESULT') {
         const { outcome } = res;
         const label = ACTION_KIND_TEXT[outcome.action.kind] ?? '已执行';
+        const { batchQueue, batchDone } = get();
+        const [next, ...rest] = batchQueue;
+
         set({
-          pendingAction: null,
+          pendingAction: next ?? null,
+          batchQueue: rest,
+          batchDone: batchDone + 1,
           actionBusy: false,
           undoToast: outcome.undo
             ? { undo: outcome.undo, label: `${label}「${outcome.action.value}」` }
@@ -315,6 +360,7 @@ export const useStore = create<State>((set, get) => ({
       set({
         actionBusy: false,
         pendingAction: null,
+        batchQueue: [],
         actionMessage: e instanceof ApiError ? e.message : '执行失败',
       });
     }
