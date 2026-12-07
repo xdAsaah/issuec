@@ -56,13 +56,13 @@ describe('队列推进语义', () => {
   });
 
   it('中止时剩余队列清空，已执行的保留在 done 计数里', () => {
-    let queue = [action('b', 0.9), action('c', 0.9)];
-    let done = 1; // a 已执行
+    const done = 1; // a 已执行
+    const remainingBefore = [action('b', 0.9), action('c', 0.9)];
 
-    // 模拟 cancelAction
-    queue = [];
-    const cancelled = { queue, done };
+    // 模拟 cancelAction：队列清空，done 不变
+    const cancelled = { queue: [] as typeof remainingBefore, done };
 
+    expect(remainingBefore).toHaveLength(2);
     expect(cancelled.queue).toHaveLength(0);
     expect(cancelled.done).toBe(1);
   });

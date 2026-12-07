@@ -869,3 +869,33 @@ ready → executing(confirm dialog) → ready(回执)
 - **影响面**：低置信类型下的动作会掉到 `LOW_CONFIDENCE`(0.6) 以下，UI 自动降级为「仅供参考」且不进批量队列——两处已有逻辑无需改动即生效。
 - **教训**：置信度不能由各处独立赋值。「A 由 B 推导」的关系必须在编排层显式约束，否则每个生成器都按自己的乐观程度打分，最终数字失去可比性。
 - **回归测试**：`tests/integration/triage-spam-other.e2e.ts` 断言 `action.confidence <= type.confidence`，且低置信动作不达 `HIGH_CONFIDENCE`。
+
+### ADR-024 列表页选择器改用新版 DOM + 多候选兜底
+
+- **背景**：用真实浏览器验证时发现列表页信号灯**从未真正工作过**——2026-12 实测，代码里的两个选择器命中数均为 0。
+- **实测数据**（跨 5 个页面/仓库，每页 25 行）：
+  | 选择器 | 命中 |
+  |---|---|
+  | `[data-testid="issue-row"]`（原主选择器） | **0** |
+  | `li.js-issue-row`（原兜底） | **0** |
+  | `[data-testid="issues-list-surface"] ul[data-listview-component="items-list"] > li` | **25** |
+  | `[data-testid$="listitem-title-link"]` | **25** |
+- **根因**：GitHub 改版，行容器从 `div[data-testid="issue-row"]` 变为 `ul[data-listview-component="items-list"] > li`。
+- **决策**：改为**多候选按优先级尝试**（`ROW_SELECTORS` / `TITLE_SELECTORS`），旧选择器保留在末尾兜底。
+  - 标题链接用 `[data-testid$="listitem-title-link"]`：issue 列表是 `issue-listitem-title-link`，PR 列表是 `listitem-title-link`，后缀匹配才能通吃。
+  - 不写死标题层级（h3/h4 因仓库而异），改用 `[data-listview-item-title-container]`。
+  - 类名带构建哈希（`listItem__X41oTe`）只作最后兜底，不作唯一依据。
+- **教训**：单元测试用「自己编的 HTML」验证选择器，只能证明解析逻辑正确，**不能证明选择器在真实页面有效**。这类「DOM 契约」必须用真实页面验证，否则测试全绿而功能全废。
+- **另一处陷阱**：服务端渲染的 HTML 里根本没有行数据（客户端渲染），因此无法用 fetch 静态校验；且该仓库 `/issues` 默认 Open 为 0，必须带 `?q=is%3Aissue` 才有行。
+
+### ADR-025 草稿链路用 mock 模型验证
+
+- **背景**：尝试用真实 Ollama 验证草稿生成，全部请求返回 500。
+- **根因**：本机 GPU 为 RTX 5060 Laptop（4GB 显存），7B 模型需约 4.17GB，`cudaMalloc failed: out of memory`。属环境限制，非代码缺陷。
+- **决策**：草稿链路用 mock fetch 验证，覆盖真实环境难以稳定复现的分支：
+  - 模型返回带「以下是回复：」前缀 → 被 `sanitizeDraft` 剥离
+  - 返回 markdown 代码块包裹 → 被剥离
+  - 返回空内容 → **抛错而非返回空草稿**（用户宁可知道失败，也不愿看到看起来像回复的空话）
+  - 返回 500 → 抛 `ModelError`，不静默降级
+  - 无语气画像 → `styleConfidence: 'none'`
+- **已知局限**：真实小模型的措辞质量无法自动化断言，需人工确认一次。

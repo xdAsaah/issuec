@@ -1,7 +1,13 @@
 // 列表页信号灯：解析列表行（ADR-009）。
 //
 // 与详情页解析分离：列表页需要「一页多条」，且 DOM 结构与详情页完全不同。
-// 双版本选择器同样适用（M0 实测新旧 DOM 无交集）。
+//
+// 2026-12 实测（跨 5 个页面/仓库验证）：GitHub 已改版，旧选择器全部失效。
+//   [data-testid="issue-row"]  → 0 命中
+//   li.js-issue-row            → 0 命中
+//   新结构（25 命中）：
+//     [data-testid="issues-list-surface"] ul[data-listview-component="items-list"] > li
+// 因此改为「多候选按优先级尝试」，同时保留旧选择器兜底，避免再次改版时完全失效。
 import type { IssueKey } from '@shared/types';
 
 export interface ListRow {
@@ -12,21 +18,57 @@ export interface ListRow {
 }
 
 /**
+ * 行容器候选选择器，按可靠性降序排列。
+ *
+ * 取舍：类名带构建哈希（`listItem__X41oTe`）会随 GitHub 发版变化，
+ * 只作为最后兜底；优先用 data-testid 与 data-listview-component 这类语义属性。
+ */
+const ROW_SELECTORS = [
+  '[data-testid="issues-list-surface"] ul[data-listview-component="items-list"] > li',
+  'ul[data-listview-component="items-list"] > li',
+  'li[id*="-list-view-node-"]',
+  // 旧版（2026-12 前），保留兜底
+  '[data-testid="issue-row"]',
+  'li.js-issue-row',
+];
+
+/**
+ * 标题链接候选选择器。
+ *
+ * 注意 issue 列表的 testid 是 `issue-listitem-title-link`，
+ * PR 列表是 `listitem-title-link`，用 `$=` 后缀匹配才能通吃。
+ */
+const TITLE_SELECTORS = [
+  '[data-testid$="listitem-title-link"]',
+  '[data-listview-item-title-container] a[href*="/issues/"]',
+  'a[href*="/issues/"]',
+];
+
+/** 依次尝试候选选择器，返回第一个有命中的结果 */
+function firstNonEmpty(doc: Document, selectors: string[]): Element[] {
+  for (const sel of selectors) {
+    const nodes = [...doc.querySelectorAll(sel)];
+    if (nodes.length) return nodes;
+  }
+  return [];
+}
+
+/**
  * 从列表页 DOM 提取 issue 行。
  *
- * 新版 GitHub 用 data-testid="issue-row"，旧版用 .js-issue-row。
- * 两者都尝试，任一命中即返回，避免灰度导致部分用户完全失效。
+ * 只收 issue 链接（`/issues/<数字>`），PR 链接（`/pull/<数字>`）会被自然排除。
  */
 export function parseIssueList(doc: Document, owner: string, repo: string): ListRow[] {
-  const modern = [...doc.querySelectorAll('[data-testid="issue-row"]')];
-  const legacy = modern.length ? [] : [...doc.querySelectorAll('li.js-issue-row')];
-  const rows = modern.length ? modern : legacy;
+  const rows = firstNonEmpty(doc, ROW_SELECTORS);
 
   const out: ListRow[] = [];
   const seen = new Set<number>();
 
   for (const row of rows) {
-    const link = row.querySelector('a[href*="/issues/"]');
+    // 新版标题链接的 href 是绝对 URL，旧版是相对路径，统一用正则从末尾取编号
+    const link = TITLE_SELECTORS.map((sel) => row.querySelector<HTMLAnchorElement>(sel)).find(
+      (a): a is HTMLAnchorElement => a !== null
+    );
     const href = link?.getAttribute('href');
     if (!link || !href) continue;
 
@@ -48,7 +90,11 @@ export function parseIssueList(doc: Document, owner: string, repo: string): List
   return out;
 }
 
-/** 从列表页 URL 解析 owner/repo；非仓库页返回 null */
+/**
+ * 从列表页 URL 解析 owner/repo；非仓库 issues 列表页返回 null。
+ *
+ * 用 pathname 匹配，因此 `?q=is%3Aissue&page=2` 这类查询串不影响识别。
+ */
 export function parseRepoFromUrl(url: string): { owner: string; repo: string } | null {
   let pathname: string;
   try {

@@ -32,26 +32,54 @@ describe('parseRepoFromUrl', () => {
 });
 
 describe('parseIssueList', () => {
+  // 2026-12 实测的真实结构（跨 5 个页面/仓库验证，每页 25 行）
   const modernHtml = `
-    <div data-testid="issue-row">
-      <a href="/o/r/issues/11">修复登录崩溃</a>
-    </div>
-    <div data-testid="issue-row">
-      <a href="/o/r/issues/12">增加深色模式</a>
+    <div data-testid="issues-list-surface">
+      <ul role="list" data-listview-component="items-list">
+        <li class="listItem__X41oTe" id="_R_6jqkqm5_-list-view-node-1_">
+          <div data-listview-item-title-container="true">
+            <h4><a data-testid="issue-listitem-title-link" href="https://github.com/o/r/issues/11">修复登录崩溃</a></h4>
+          </div>
+        </li>
+        <li class="listItem__X41oTe" id="_R_6jqkqm5_-list-view-node-2_">
+          <div data-listview-item-title-container="true">
+            <h4><a data-testid="issue-listitem-title-link" href="https://github.com/o/r/issues/12">增加深色模式</a></h4>
+          </div>
+        </li>
+      </ul>
     </div>
   `;
 
+  // PR 列表的 testid 是 listitem-title-link（无 issue- 前缀），需同样支持
+  const prListHtml = `
+    <ul data-listview-component="items-list">
+      <li id="x-list-view-node-1_">
+        <div data-listview-item-title-container="true">
+          <h3><a data-testid="listitem-title-link" href="https://github.com/o/r/issues/31">PR 列表里的 issue 链接</a></h3>
+        </div>
+      </li>
+    </ul>
+  `;
+
+  // 旧版结构（2026-12 前），验证兜底仍可用
   const legacyHtml = `
     <li class="js-issue-row">
       <a href="/o/r/issues/21">旧版标题一</a>
     </li>
   `;
 
-  it('解析新版 data-testid 行', () => {
+  it('解析真实新版列表结构（25 行同款 DOM）', () => {
     const rows = parseIssueList(docFrom(modernHtml), 'o', 'r');
     expect(rows).toHaveLength(2);
     expect(rows[0]?.key.number).toBe(11);
     expect(rows[0]?.title).toBe('修复登录崩溃');
+    expect(rows[1]?.key.number).toBe(12);
+  });
+
+  it('兼容 PR 列表的 listitem-title-link（无 issue- 前缀）', () => {
+    const rows = parseIssueList(docFrom(prListHtml), 'o', 'r');
+    expect(rows).toHaveLength(1);
+    expect(rows[0]?.key.number).toBe(31);
   });
 
   it('新版为空时回退旧版类名', () => {
@@ -66,21 +94,38 @@ describe('parseIssueList', () => {
 
   it('同一 issue 重复出现只保留一次', () => {
     const html = `
-      <div data-testid="issue-row"><a href="/o/r/issues/1">A</a></div>
-      <div data-testid="issue-row"><a href="/o/r/issues/1">A</a></div>
+      <ul data-listview-component="items-list">
+        <li id="a-list-view-node-1_"><a data-testid="issue-listitem-title-link" href="/o/r/issues/1">A</a></li>
+        <li id="b-list-view-node-2_"><a data-testid="issue-listitem-title-link" href="/o/r/issues/1">A</a></li>
+      </ul>
     `;
     expect(parseIssueList(docFrom(html), 'o', 'r')).toHaveLength(1);
   });
 
   it('缺少 issue 链接的行被跳过', () => {
-    const html = `<div data-testid="issue-row"><span>无链接</span></div>`;
+    const html = `
+      <ul data-listview-component="items-list">
+        <li id="a-list-view-node-1_"><span>无链接</span></li>
+      </ul>
+    `;
     expect(parseIssueList(docFrom(html), 'o', 'r')).toEqual([]);
   });
 
   it('owner/repo 使用调用方传入值，不信任 href 中的路径', () => {
-    const html = `<div data-testid="issue-row"><a href="/other/repo/issues/5">X</a></div>`;
+    const html = `
+      <ul data-listview-component="items-list">
+        <li id="a-list-view-node-1_"><a data-testid="issue-listitem-title-link" href="/other/repo/issues/5">X</a></li>
+      </ul>
+    `;
     const rows = parseIssueList(docFrom(html), 'o', 'r');
     expect(rows[0]?.key.owner).toBe('o');
     expect(rows[0]?.key.repo).toBe('r');
+  });
+
+  it('旧选择器 issue-row 已失效，但仍在兜底列表中', () => {
+    // 保留这条是为了提醒：2026-12 实测该选择器命中 0，
+    // 若未来 GitHub 回滚结构仍能工作。
+    const html = `<div data-testid="issue-row"><a href="/o/r/issues/9">X</a></div>`;
+    expect(parseIssueList(docFrom(html), 'o', 'r')).toHaveLength(1);
   });
 });
