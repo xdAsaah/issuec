@@ -368,6 +368,29 @@ export const CommentDraftSchema = z.object({
 });
 export type CommentDraft = z.infer<typeof CommentDraftSchema>;
 
+// ---------- 建议否决（T3.4） ----------
+
+/**
+ * 用户对某条建议的显式否决。
+ *
+ * 存在意义：让「我不认同这个建议」成为可被记录、可被后续利用的信号，
+ * 而不是仅仅「不点执行」——后者无法与「没看到」区分。
+ *
+ * 作用域为仓库级：同一仓库内同 kind + value 的否决会累计，
+ * 下次生成建议时降低该建议的置信度。
+ */
+export const DismissRecordSchema = z.object({
+  owner: z.string().min(1),
+  repo: z.string().min(1),
+  kind: z.enum(['label', 'assignee', 'milestone', 'duplicate', 'type']),
+  /** 被否决的具体值，如 label 名、login、issue 号 */
+  value: z.string().min(1),
+  /** 否决次数，用于降权幅度 */
+  count: z.number().int().positive(),
+  lastDismissedAt: z.number().int(),
+});
+export type DismissRecord = z.infer<typeof DismissRecordSchema>;
+
 // ---------- 规则层输入 ----------
 
 /** 规则层质量评分的入参，与模型无关，可单测（SPEC §7.2） */

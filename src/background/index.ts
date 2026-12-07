@@ -14,7 +14,7 @@ chrome.action.onClicked.addListener(async (tab) => {
   }
 });
 
-chrome.runtime.onMessage.addListener((message, _sender, sendResponse) => {
+chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
   // 自检通道
   if (message?.type === PING) {
     sendResponse({ type: 'PONG', at: Date.now() });
@@ -31,7 +31,8 @@ chrome.runtime.onMessage.addListener((message, _sender, sendResponse) => {
     return false;
   }
 
-  route(parsed.data)
+  // sender.tab 只有来自 content script 的消息才有；侧边栏消息为 undefined
+  route(parsed.data, sender.tab?.id)
     .then(sendResponse)
     .catch((e: unknown) => {
       sendResponse({

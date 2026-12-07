@@ -20,6 +20,7 @@ export default function App() {
     phase,
     stage,
     card,
+    elapsedMs,
     error,
     currentIssue,
     settings,
@@ -42,12 +43,34 @@ export default function App() {
     dismissToast,
     generateDraft,
     insertDraft,
+    refreshIssue,
+    dismissSuggestion,
   } = useStore();
   const [tab, setTab] = useState<Tab>('triage');
 
   useEffect(() => {
     void init();
   }, [init]);
+
+  // 侧边栏常驻时用户可能切换标签页 / 切换 issue，SPA 不会通知侧边栏。
+  // 监听标签页激活与页面 URL 变化，主动重新识别（ADR-022）。
+  useEffect(() => {
+    const onActivated = () => void refreshIssue();
+    const onUpdated = (
+      _tabId: number,
+      info: chrome.tabs.TabChangeInfo
+    ) => {
+      // 只关心 URL 变化，避免页面内部其它更新导致重复分诊
+      if (info.url) void refreshIssue();
+    };
+
+    chrome.tabs.onActivated.addListener(onActivated);
+    chrome.tabs.onUpdated.addListener(onUpdated);
+    return () => {
+      chrome.tabs.onActivated.removeListener(onActivated);
+      chrome.tabs.onUpdated.removeListener(onUpdated);
+    };
+  }, [refreshIssue]);
 
   // 未连接或未配置模型时自动切到设置页，避免用户看到无从下手的报错
   useEffect(() => {
@@ -74,6 +97,12 @@ export default function App() {
           {!currentIssue && (
             <div className="card card-muted">
               <div className="muted">请在 GitHub 打开一条 issue，侧边栏会自动识别。</div>
+              <button
+                style={{ marginTop: 8 }}
+                onClick={() => void refreshIssue()}
+              >
+                重新识别当前页面
+              </button>
             </div>
           )}
 
@@ -89,6 +118,11 @@ export default function App() {
           {phase === 'loading' && (
             <div className="card">
               <div className="muted">{STAGE_TEXT[stage ?? 'fetching']}</div>
+              <div className="skeleton">
+                <div className="skeleton-line" style={{ width: '55%' }} />
+                <div className="skeleton-line" style={{ width: '85%' }} />
+                <div className="skeleton-line" style={{ width: '70%' }} />
+              </div>
             </div>
           )}
 
@@ -115,6 +149,8 @@ export default function App() {
                 stage={stage}
                 readOnly={settings?.readOnly ?? true}
                 onExecute={requestAction}
+                onDismiss={dismissSuggestion}
+                elapsedMs={elapsedMs}
               />
               {currentIssue && (
                 <DraftPanel

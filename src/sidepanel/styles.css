@@ -280,3 +280,102 @@ button:disabled {
   resize: vertical;
   margin-top: 8px;
 }
+
+/* ---------- 建议动作：否决与内联证据 ---------- */
+
+.btn-dismiss {
+  padding: 2px 8px;
+  font-size: 11px;
+  color: var(--text-muted);
+  background: transparent;
+}
+
+.btn-dismiss:hover {
+  color: var(--danger);
+  border-color: var(--danger);
+}
+
+.action-snippet {
+  margin-top: 3px;
+  padding-left: 8px;
+  border-left: 2px solid var(--border);
+  font-size: 11px;
+  line-height: 17px;
+  color: var(--text-muted);
+  word-break: break-word;
+}
+
+/* ---------- 隐私与耗时标识（T3.8） ---------- */
+
+.privacy-note {
+  margin-top: 4px;
+  font-size: 11px;
+  line-height: 16px;
+  color: var(--text-muted);
+  opacity: 0.85;
+}
+
+/* ---------- 加载骨架屏（T3.7） ---------- */
+
+.skeleton {
+  margin-top: 10px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.skeleton-line {
+  height: 10px;
+  border-radius: 4px;
+  background: linear-gradient(
+    90deg,
+    var(--surface-muted) 25%,
+    var(--border) 37%,
+    var(--surface-muted) 63%
+  );
+  background-size: 400% 100%;
+  animation: skeleton-shimmer 1.4s ease infinite;
+}
+
+@keyframes skeleton-shimmer {
+  0% {
+    background-position: 100% 50%;
+  }
+  100% {
+    background-position: 0 50%;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .skeleton-line {
+    animation: none;
+  }
+}
+
+/* ---------- 设置页：操作步骤 ---------- */
+
+.help-list {
+  margin: 0 0 12px;
+  padding-left: 18px;
+  font-size: 12px;
+  line-height: 19px;
+  color: var(--text-muted);
+}
+
+.help-list li {
+  margin-bottom: 6px;
+}
+
+.help-list a {
+  color: var(--brand);
+}
+
+.help-list code {
+  padding: 1px 4px;
+  border-radius: 4px;
+  background: var(--surface-muted);
+  border: 1px solid var(--border);
+  font-size: 11px;
+  color: var(--text);
+  white-space: nowrap;
+}

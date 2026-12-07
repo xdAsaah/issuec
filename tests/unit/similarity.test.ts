@@ -118,4 +118,25 @@ describe('buildSearchQuery', () => {
     expect(q.split(' ').length).toBeGreaterThan(0);
     expect(q).not.toBe('');
   });
+
+  // 回归防护（真实 issue #348 / #360 暴露）：多短语用空格连接时 GitHub 按 AND 处理，
+  // 同簇 issue 文件名不同 → 必然召回 0 条，重复检测完全失效。
+  it('多个路径之间用 OR 连接，不能用空格（AND）', () => {
+    const q = buildSearchQuery({
+      title: 'x',
+      body: 'in worker/agents.ts and cli/status.ts',
+    });
+    expect(q).toContain(' OR ');
+    expect(q).not.toMatch(/"\s+"/); // 两个引号短语之间不能只有空格
+  });
+
+  it('多个错误信号之间同样用 OR', () => {
+    const q = buildSearchQuery({ title: 'x', body: 'throws ENAMETOOLONG and EACCES' });
+    expect(q).toContain(' OR ');
+  });
+
+  it('标题词兜底也用 OR，避免全词 AND 导致零召回', () => {
+    const q = buildSearchQuery({ title: 'authentication failure report crash', body: '' });
+    expect(q).toContain(' OR ');
+  });
 });

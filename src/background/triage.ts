@@ -22,8 +22,10 @@ import {
   toSuggestedActions,
   type ActionCandidate,
 } from './evidence/actions';
+import { dismissalPenalty, readDismissals } from './dismissals';
 import { extractFilePathsFromText, matchOwners, normalizeOwner, parseCodeowners } from './evidence/codeowners';
 import { buildEvidence, inferTypePrior, scoreQualityByRules } from './evidence/rules';
+import { detectSpam } from './evidence/spam';
 import {
   bm25Score,
   buildIndex,
@@ -65,6 +67,32 @@ export async function triageIssue(key: IssueKey, deps: TriageDeps): Promise<Tria
   const evidence = buildEvidence(bundle);
   const prior = inferTypePrior(bundle);
   const ruleQuality = scoreQualityByRules(bundle.body);
+
+  // 推广 / 垃圾 issue 短路（T3.1）。
+  // 这类内容不该进模型：既浪费调用，又容易被判成 question 并建议打标签——
+  // 那等于替垃圾信息做分类，比不处理更糟。直接归 other 且不给任何动作。
+  const spam = detectSpam(bundle);
+  if (spam.isSpam) {
+    evidence.push({
+      id: 'spam-signals',
+      kind: 'issue',
+      label: `疑似推广/垃圾：${spam.signals.join('、')}`,
+      url: `https://github.com/${key.owner}/${key.repo}/issues/${key.number}`,
+    });
+    return {
+      key,
+      issueTitle: bundle.title,
+      type: { value: 'other', confidence: 0.9 },
+      quality: ruleQuality,
+      duplicates: [],
+      owners: [],
+      actions: [],
+      evidence,
+      model: { provider: deps.model.provider, name: deps.model.model },
+      generatedAt: Date.now(),
+      promptVersion: PROMPT_VERSION,
+    };
+  }
 
   const duplicateHits = await recallDuplicates(bundle, deps);
   const ownerPool = buildOwnerPool(bundle);
@@ -114,7 +142,16 @@ export async function triageIssue(key: IssueKey, deps: TriageDeps): Promise<Tria
   // 动作候选依赖最终类型：规则先验可能判为 other（如中文标题未命中关键词），
   // 而模型能正确判为 bug。若用先验类型生成候选，模型挑对了也没有候选可选。
   const actionCandidates = collectActionCandidates(type.value, bundle, ownerPool);
-  const actions = finalizeActions(actionCandidates, judgement, evidence);
+  const rawActions = finalizeActions(actionCandidates, judgement, evidence);
+
+  // 应用用户的历史否决（T3.4）：被否决过的建议降低置信度，
+  // 降到低置信区间后 UI 自然不再给执行入口。
+  const dismissals = await readDismissals(key);
+  const actions = rawActions.map((a) => {
+    const penalty = dismissalPenalty(dismissals, a.kind, a.value);
+    if (penalty === 0) return a;
+    return { ...a, confidence: Math.max(0, Number((a.confidence - penalty).toFixed(2))) };
+  });
 
   return {
     key,
@@ -282,6 +319,11 @@ function collectActionCandidates(
   bundle: IssueBundle,
   ownerPool: OwnerPoolItem[]
 ): ActionCandidate[] {
+  // other 类型不给任何动作（T3.3）：
+  // 既然无法归入已知类型，就不该指派负责人或设里程碑——
+  // 那会把「无法判断」包装成「已判断」，误导维护者。
+  if (type === 'other') return [];
+
   const labels = filterApplied(labelCandidates(type, bundle.repoLabels), bundle);
   const assignees = assigneeCandidates(
     ownerPool.map((o) => o.login),

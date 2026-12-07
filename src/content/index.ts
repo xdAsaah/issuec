@@ -1,10 +1,16 @@
-// content script 入口：解析当前 issue 并上报（ADR-013）。
+// content script 入口：解析当前 issue 并上报（ADR-013），以及列表页信号灯（ADR-009）。
 //
-// GitHub 是 SPA，切换 issue 不刷新页面，因此需要监听 URL 变化。
-// 解析逻辑在 parse.ts（纯函数，可单测），此处只负责副作用。
-import type { CurrentIssue } from '@shared/types';
+// GitHub 是 SPA，切换 issue / 翻页都不刷新页面，因此需要监听 URL 变化。
+// 解析逻辑在 parse.ts / list.ts（纯函数，可单测），此处只负责副作用。
+import type { Request, Response } from '@shared/messages';
+import { safeParseResponse } from '@shared/messages';
+import { issueKeyToString, type CurrentIssue, type IssueKey, type Settings } from '@shared/types';
 
+import { parseIssueList, parseRepoFromUrl } from './list';
 import { parseIssueFromUrl, readIssueTitle } from './parse';
+import { clearSignals, finalizeBusy, renderBusy, renderPending, renderSignal, resetPending } from './signals';
+
+// ---------- 详情页 ----------
 
 function buildCurrentIssue(): CurrentIssue | null {
   const key = parseIssueFromUrl(location.href);
@@ -25,23 +31,121 @@ function report(): void {
   });
 }
 
-let lastUrl = location.href;
+// ---------- 列表页信号灯 ----------
 
-function watchNavigation(): void {
-  const check = () => {
-    if (location.href === lastUrl) return;
-    lastUrl = location.href;
-    report();
-  };
-  window.addEventListener('popstate', check);
-  setInterval(check, 800);
+interface RowRef {
+  key: IssueKey;
+  element: HTMLElement;
+}
 
-  // 首次进入时 DOM 可能未渲染完，短暂等待后再读标题
-  setTimeout(report, 300);
+/** 本页 issue 的 key → 行元素，结果回传时据此定位 */
+const rowByKey = new Map<string, RowRef>();
+/** 上一次请求的 key 签名，避免 DOM 抖动导致重复请求 */
+let lastSignature = '';
+/** 最近一次扫描使用的模式，决定批量结束后如何收尾 */
+let lastScanMode: Settings['signalMode'] = 'cached-only';
+let scanTimer: ReturnType<typeof setTimeout> | null = null;
+
+function sendRequest(req: Request): Promise<Response | null> {
+  return new Promise((resolve) => {
+    chrome.runtime.sendMessage(req, (raw: unknown) => {
+      // 后台未响应时返回 null，由调用方静默跳过
+      if (chrome.runtime.lastError) {
+        resolve(null);
+        return;
+      }
+      const parsed = safeParseResponse(raw);
+      resolve(parsed.success ? parsed.data : null);
+    });
+  });
+}
+
+/** 单条 issue 的按需分析：点击「分析」后走一次完整分诊 */
+async function analyzeOne(key: IssueKey): Promise<void> {
+  const res = await sendRequest({ type: 'TRIAGE_ISSUE', key });
+  const row = rowByKey.get(issueKeyToString(key))?.element;
+  if (!row?.isConnected) return;
+
+  if (res?.type === 'TRIAGE_RESULT') {
+    renderSignal(row, res.card);
+  } else {
+    // 失败时把「分析中」复位，否则用户会以为还在跑
+    resetPending(row, () => void analyzeOne(key));
+  }
+}
+
+async function scanList(): Promise<void> {
+  const repo = parseRepoFromUrl(location.href);
+
+  // 非列表页（详情页 / 仓库首页）：只在「刚从列表页离开」时清理一次，
+  // 避免 GitHub 详情页高频 DOM 变化导致每次 mutation 都全量 querySelectorAll
+  if (!repo) {
+    if (rowByKey.size > 0) {
+      clearSignals(document);
+      rowByKey.clear();
+      lastSignature = '';
+    }
+    return;
+  }
+
+  const rows = parseIssueList(document, repo.owner, repo.repo);
+  if (rows.length === 0) return;
+
+  rowByKey.clear();
+  for (const row of rows) {
+    rowByKey.set(issueKeyToString(row.key), { key: row.key, element: row.element });
+  }
+
+  // 已处理过同一批 issue 则跳过，避免 DOM 抖动触发重复请求
+  const signature = rows.map((r) => r.key.number).join(',');
+  if (signature === lastSignature) return;
+  lastSignature = signature;
+
+  const settingsRes = await sendRequest({ type: 'GET_SETTINGS' });
+  if (settingsRes?.type !== 'SETTINGS') return;
+  const settings: Settings = settingsRes.settings;
+
+  // 未配置模型时不打扰用户：连「分析」占位都不出现
+  if (!settings.model) return;
+
+  lastScanMode = settings.signalMode;
+
+  const res = await sendRequest({
+    type: 'LIST_SIGNALS',
+    keys: rows.map((r) => r.key),
+    mode: settings.signalMode,
+  });
+  if (res?.type !== 'BATCH_DONE') return;
+
+  if (settings.signalMode === 'cached-only') {
+    // 按需模式：未命中缓存的行给出「分析」入口，用户点了才花钱
+    for (const row of rows) {
+      renderPending(row.element, () => void analyzeOne(row.key));
+    }
+  } else {
+    // 预取模式：后台已在排队，未出结果的行先显示「分析中」
+    for (const row of rows) renderBusy(row.element);
+  }
 }
 
 /**
- * 把草稿填进评论框（ADR-019 护栏 5）。
+ * 节流扫描：已排队时不再重置计时器。
+ *
+ * 若用防抖（每次重置），GitHub 页面持续的 DOM 变化会让扫描永远排不上；
+ * 节流保证最迟 delay 后一定执行一次。
+ */
+function scheduleScan(delay = 400): void {
+  if (scanTimer) return;
+  scanTimer = setTimeout(() => {
+    scanTimer = null;
+    void scanList();
+  }, delay);
+}
+
+// ---------- 草稿插入（ADR-019 护栏 5） ----------
+
+/**
+ * 把草稿填进评论框。
  *
  * 只填内容，绝不点击提交——发送必须由用户亲自操作。
  * 这是整个产品最重要的一条安全约束：扩展可以帮你想，不能替你发。
@@ -69,13 +173,66 @@ export function insertDraftIntoCommentBox(body: string, doc: Document = document
   return true;
 }
 
+// ---------- 导航监听 ----------
+
+let lastUrl = location.href;
+
+function watchNavigation(): void {
+  const check = () => {
+    if (location.href === lastUrl) return;
+    lastUrl = location.href;
+    report();
+    lastSignature = '';
+    scheduleScan(500);
+  };
+  window.addEventListener('popstate', check);
+  setInterval(check, 800);
+
+  // 首次进入时 DOM 可能未渲染完，短暂等待后再读标题 / 扫描列表
+  setTimeout(() => {
+    report();
+    void scanList();
+  }, 300);
+  // 列表行通常晚于脚本注入才渲染，补一次兜底扫描
+  setTimeout(() => void scanList(), 1500);
+}
+
 chrome.runtime.onMessage.addListener((message, _sender, sendResponse) => {
   if (message?.type === 'INSERT_DRAFT' && typeof message.body === 'string') {
     const ok = insertDraftIntoCommentBox(message.body);
     sendResponse({ type: 'DRAFT_INSERTED', ok });
     return false;
   }
+
+  // 列表页信号灯结果：background 通过 tabs.sendMessage 回推到本标签页
+  if (message?.type === 'SIGNAL_RESULT') {
+    const row = rowByKey.get(issueKeyToString(message.key))?.element;
+    if (row?.isConnected) renderSignal(row, message.card);
+    return false;
+  }
+
+  // 预取整批结束：仍未出结果的行（失败或被跳过）改为可点击的「分析」
+  if (message?.type === 'BATCH_DONE' && lastScanMode === 'prefetch') {
+    for (const { key, element } of rowByKey.values()) {
+      if (element.isConnected) finalizeBusy(element, () => void analyzeOne(key));
+    }
+    return false;
+  }
+
   return false;
+});
+
+// 列表行由 GitHub 异步渲染，监听 DOM 变化以覆盖翻页与增量加载
+new MutationObserver(() => scheduleScan()).observe(document.body, {
+  childList: true,
+  subtree: true,
+});
+
+// 用户在侧边栏改了设置（模型 / 模式）后重新扫描，否则要刷新页面才生效
+chrome.storage.onChanged.addListener((changes, area) => {
+  if (area !== 'local' || !changes.settings) return;
+  lastSignature = '';
+  scheduleScan(300);
 });
 
 report();

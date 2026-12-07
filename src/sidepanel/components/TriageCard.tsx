@@ -32,6 +32,10 @@ interface Props {
   /** 只读模式下隐藏所有执行入口（ADR-019 护栏 1） */
   readOnly: boolean;
   onExecute: (action: TriageCard['actions'][number]) => void;
+  /** 否决一条建议，用于后续降权（T3.4） */
+  onDismiss: (kind: TriageCard['actions'][number]['kind'], value: string) => void;
+  /** 本次分诊耗时，用于展示「本地模型 · 4.2s」（T3.8） */
+  elapsedMs?: number | null;
 }
 
 function Section({ title, children }: { title: string; children: React.ReactNode }) {
@@ -43,8 +47,17 @@ function Section({ title, children }: { title: string; children: React.ReactNode
   );
 }
 
-export default function TriageCardView({ card, stage, readOnly, onExecute }: Props) {
+export default function TriageCardView({
+  card,
+  stage,
+  readOnly,
+  onExecute,
+  onDismiss,
+  elapsedMs,
+}: Props) {
   const lowConfidence = card.type.confidence < LOW_CONFIDENCE;
+  /** 证据 id → snippet，供建议旁内联展示来源（T3.6） */
+  const snippetById = new Map(card.evidence.map((e) => [e.id, e.snippet ?? e.label]));
 
   return (
     <>
@@ -124,28 +137,50 @@ export default function TriageCardView({ card, stage, readOnly, onExecute }: Pro
 
       <Section title="建议动作">
         {card.actions.length === 0 ? (
-          <div className="muted">无足够证据的动作建议</div>
+          <div className="muted">
+            {card.type.value === 'other'
+              ? '类型无法归类，不给出动作建议'
+              : '无足够证据的动作建议'}
+          </div>
         ) : (
-          card.actions.map((a) => (
-            <div key={`${a.kind}-${a.value}`} className="row" style={{ marginBottom: 6 }}>
-              <span>
-                <span className="muted">{ACTION_LABEL[a.kind]} </span>
-                {a.value}
-              </span>
-              <span className="row" style={{ gap: 6 }}>
-                <span className={a.confidence < LOW_CONFIDENCE ? 'badge badge-low' : 'muted'}>
-                  {a.confidence < LOW_CONFIDENCE
-                    ? '仅供参考'
-                    : `${Math.round(a.confidence * 100)}%`}
-                </span>
-                {!readOnly && (
-                  <button style={{ padding: '2px 8px' }} onClick={() => onExecute(a)}>
-                    执行
-                  </button>
+          card.actions.map((a) => {
+            // 低置信动作不给执行入口（T3.2）：
+            // 允许执行等于把「不确定」当成「可执行」，一旦用户点了就产生真实副作用。
+            const isLow = a.confidence < LOW_CONFIDENCE;
+            const snippet = a.evidenceIds.map((id) => snippetById.get(id)).find(Boolean);
+            return (
+              <div key={`${a.kind}-${a.value}`} style={{ marginBottom: 8 }}>
+                <div className="row">
+                  <span>
+                    <span className="muted">{ACTION_LABEL[a.kind]} </span>
+                    {a.value}
+                  </span>
+                  <span className="row" style={{ gap: 6 }}>
+                    <span className={isLow ? 'badge badge-low' : 'muted'}>
+                      {isLow ? '仅供参考' : `${Math.round(a.confidence * 100)}%`}
+                    </span>
+                    {!readOnly && !isLow && (
+                      <button style={{ padding: '2px 8px' }} onClick={() => onExecute(a)}>
+                        执行
+                      </button>
+                    )}
+                    <button
+                      className="btn-dismiss"
+                      title="我不认同这条建议"
+                      onClick={() => onDismiss(a.kind, a.value)}
+                    >
+                      否决
+                    </button>
+                  </span>
+                </div>
+                {snippet && (
+                  <div className="action-snippet" title={snippet}>
+                    {snippet.length > 90 ? `${snippet.slice(0, 90)}…` : snippet}
+                  </div>
                 )}
-              </span>
-            </div>
-          ))
+              </div>
+            );
+          })
         )}
         {readOnly && card.actions.length > 0 && (
           <div className="muted" style={{ fontSize: 11, marginTop: 6 }}>
@@ -166,6 +201,12 @@ export default function TriageCardView({ card, stage, readOnly, onExecute }: Pro
 
       <div className="muted" style={{ fontSize: 11 }}>
         由 {card.model.name} 生成 · {new Date(card.generatedAt).toLocaleTimeString()}
+        {typeof elapsedMs === 'number' && elapsedMs > 0 && ` · ${(elapsedMs / 1000).toFixed(1)}s`}
+      </div>
+      <div className="privacy-note">
+        {card.model.provider === 'ollama'
+          ? '本地模型运行，issue 内容不会离开本机'
+          : '通过你配置的 API 端点调用，不经过任何第三方服务器'}
       </div>
     </>
   );

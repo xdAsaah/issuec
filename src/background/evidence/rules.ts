@@ -159,7 +159,6 @@ export function hasReproSignal(body: string): boolean {
   if (/(例如|比如|for example|e\.g\.)/i.test(body)) return true;
   return false;
 }
-
 /** 环境信号：OS 名、语义化版本号、运行时+版本、提交号 */
 export function hasEnvSignal(body: string): boolean {
   if (/\b(windows|macos|mac os|linux|debian|ubuntu|centos|fedora|alpine|wsl|darwin)\b/i.test(body)) {
@@ -173,21 +172,51 @@ export function hasEnvSignal(body: string): boolean {
   }
   // 提交号：commit/提交/main@/at `hash`
   if (/(commit|提交|main@|\bat\s+`)[^\n]{0,4}[0-9a-f]{7,40}/i.test(body)) return true;
+  // 分支名 + 空格 + 反引号 hash，如 `upstream/main` `62feecc`
+  // （真实 issue #398 / #405 的写法，原规则漏判导致环境信息被误报为缺失）
+  if (/`[^`\n]{1,40}(?:main|master|develop|release[^`\n]*)`\s*`[0-9a-f]{7,40}`/i.test(body)) return true;
+  // 独立成段的反引号 hash：`62feecc`（7-40 位十六进制，且前后不是单词字符）
+  if (/(?<![\w])`[0-9a-f]{7,40}`(?![\w])/i.test(body)) return true;
   return false;
 }
 
 /**
  * 预期与实际信号：需要「期望」与「偏差」两侧同时出现，
  * 或出现明确的偏差措辞（报成/误报/仍会/却/instead of）。
- * 单靠「实际」一词会把「没有实际跑一轮」这类误判为已覆盖。
+ *
+ * 两处易错点（均由真实 issue 暴露）：
+ * 1. 单靠「实际」一词会把「没有实际跑一轮」这类误判为已覆盖；
+ * 2. 「实际：待验证 / TBD / N/A」是占位符而非真实结果——若只匹配关键词，
+ *    这类未填写的模板会被判为「信息完整」，导致质量分虚高。
+ *    因此先剥离占位符，再判断偏差侧是否还有实质内容。
  */
 export function hasExpectedActualSignal(body: string): boolean {
   const expect = /(预期|期望|应该|本应|希望|建议|想要|expected|should|want)/i.test(body);
-  const deviation =
-    /(实际|现在|当前|目前|但是|但|却|然而|仍然|仍|反而|只有|actual|instead|currently)/i.test(body);
-  const strongDeviation =
-    /(报成|误报|误判|仍会|仍未|却|反而|instead of|wrongly|incorrectly|failed to)/i.test(body);
-  return (expect && deviation) || strongDeviation;
+  if (!expect) {
+    return /(报成|误报|误判|仍会|仍未|却|反而|instead of|wrongly|incorrectly|failed to)/i.test(body);
+  }
+
+  // 取「实际 / actual / currently」之后的一段文本，检查是否只是占位符
+  const deviationSection = body.match(
+    /(?:实际|actual|currently|现在|目前)[:：]?\s*([^\n]{0,40})/i
+  )?.[1];
+
+  if (deviationSection !== undefined && isPlaceholder(deviationSection)) {
+    // 偏差侧是占位符 → 视为「实际结果未填写」
+    return false;
+  }
+
+  return /(实际|现在|当前|目前|但是|但|却|然而|仍然|仍|反而|只有|actual|instead|currently)/i.test(body)
+    || /(报成|误报|误判|仍会|仍未|却|反而|instead of|wrongly|incorrectly|failed to)/i.test(body);
+}
+
+/** 占位符判定：这些词说明字段只是模板残留，没有真实内容 */
+function isPlaceholder(text: string): boolean {
+  const trimmed = text.trim();
+  if (!trimmed) return true;
+  return /^(待验证|待补充|待确认|待填|未验证|未测试|todo|tbd|n\/a|na|无|none|null|-{1,3}|_{1,3}|…+|\.{3,})/i.test(
+    trimmed
+  );
 }
 
 /** 常见模板必填项的文本特征 */

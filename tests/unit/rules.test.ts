@@ -1,6 +1,12 @@
 import { describe, expect, it } from 'vitest';
 
-import { buildEvidence, inferTypePrior, scoreQualityByRules } from '../../src/background/evidence/rules';
+import {
+  buildEvidence,
+  hasEnvSignal,
+  hasExpectedActualSignal,
+  inferTypePrior,
+  scoreQualityByRules,
+} from '../../src/background/evidence/rules';
 import type { IssueBundle } from '../../src/background/github/types';
 
 function bundle(over: Partial<IssueBundle> = {}): IssueBundle {
@@ -98,6 +104,72 @@ describe('buildEvidence 证据构建', () => {
   it('无 CODEOWNERS 时不生成该证据', () => {
     const ev = buildEvidence(bundle({ codeowners: null }));
     expect(ev.some((e) => e.kind === 'codeowners')).toBe(false);
+  });
+});
+
+describe('hasEnvSignal 提交引用识别', () => {
+  it('识别「分支名 + 反引号 hash」（真实 issue #398 / #405 的写法）', () => {
+    expect(hasEnvSignal('Measured on `upstream/main` `62feecc`, driving the kernel')).toBe(true);
+  });
+
+  it('识别独立反引号 hash', () => {
+    expect(hasEnvSignal('详见 `62feecc` 这次提交')).toBe(true);
+  });
+
+  it('识别 main@hash 与 commit hash', () => {
+    expect(hasEnvSignal('Reproduced on main@62feecc')).toBe(true);
+    expect(hasEnvSignal('commit 62feecc')).toBe(true);
+  });
+
+  it('识别 OS 与语义化版本', () => {
+    expect(hasEnvSignal('Windows 11')).toBe(true);
+    expect(hasEnvSignal('升级到 v1.11.4 后出现')).toBe(true);
+  });
+
+  it('纯描述文本不误报', () => {
+    expect(hasEnvSignal('这个功能很好用，希望能加一个开关')).toBe(false);
+  });
+});
+
+describe('hasExpectedActualSignal 占位符防护', () => {
+  it('「实际：待验证」不算已填写实际结果', () => {
+    const body = '预期：标签被正确添加。\n实际：待验证。';
+    expect(hasExpectedActualSignal(body)).toBe(false);
+  });
+
+  it('「实际：TBD / N/A / 待补充」同样不算', () => {
+    for (const ph of ['TBD', 'N/A', '待补充', '未验证', '---', '...']) {
+      expect(hasExpectedActualSignal(`预期：正常。\n实际：${ph}`)).toBe(false);
+    }
+  });
+
+  it('填写了真实偏差时仍判定为已覆盖', () => {
+    expect(hasExpectedActualSignal('预期：正常显示。\n实际：白屏且控制台报错')).toBe(true);
+  });
+
+  it('英文 actual: TBD 也视为未填写', () => {
+    expect(hasExpectedActualSignal('Expected: works.\nActual: TBD')).toBe(false);
+  });
+
+  it('无「预期」但有强偏差措辞时仍成立', () => {
+    expect(hasExpectedActualSignal('结果被报成 500，而不是 200')).toBe(true);
+  });
+
+  it('真实 issue #1 的正文不应因占位符拿到满分', () => {
+    const body = `这是一条用于验证插件写操作链路的测试 issue。
+
+复现步骤：
+1. 打开插件侧边栏
+2. 执行「添加标签」动作
+3. 观察是否成功并出现撤销提示
+
+环境：Windows 11，Node 24.14.1，agent-autoloop v1.11.4
+
+预期：标签被正确添加，5 分钟内可撤销。
+实际：待验证。`;
+    const q = scoreQualityByRules(body);
+    expect(q.score).toBeLessThan(100);
+    expect(q.gaps.some((g) => g.field === '预期与实际')).toBe(true);
   });
 });
 

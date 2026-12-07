@@ -1,6 +1,7 @@
 // 侧边栏状态机（SPEC §8.2）。
 import { create } from 'zustand';
 
+import { parseIssueFromUrl } from '@shared/issue-url';
 import type {
   AuthStatus,
   CommentDraft,
@@ -29,10 +30,43 @@ interface UndoToast {
   label: string;
 }
 
+/**
+ * 兜底：直接从当前标签页 URL 解析 issue（ADR-022）。
+ *
+ * 正常路径是 content script 上报 SET_CURRENT_ISSUE。但 content script 可能
+ * 未注入（扩展刚重载、页面在注入前就打开了、构建产物被替换），此时侧边栏
+ * 会永远停在「请打开一条 issue」——用户无法自救。
+ *
+ * 这里用 tabs.query 读 URL 作为第二条路。需要 `tabs` 权限才能读到 url 字段，
+ * 但我们在 manifest 里已有 host_permissions 覆盖 github.com，可读。
+ */
+async function issueFromActiveTab(): Promise<CurrentIssue | null> {
+  try {
+    const tabs = await chrome.tabs.query({ active: true, currentWindow: true });
+    const tab = tabs[0];
+    if (!tab?.url) return null;
+
+    const key = parseIssueFromUrl(tab.url);
+    if (!key) return null;
+
+    return {
+      key,
+      // 标题此时拿不到（DOM 在页面侧），先留空，卡片返回后会显示真实标题
+      title: '',
+      url: tab.url.split('#')[0] ?? tab.url,
+      detectedAt: Date.now(),
+    };
+  } catch {
+    return null;
+  }
+}
+
 interface State {
   phase: Phase;
   stage: TriageStage | null;
   card: TriageCard | null;
+  /** 本次分诊耗时（毫秒），用于在卡片上展示「本地模型 · 4.2s」（T3.8） */
+  elapsedMs: number | null;
   error: { code: string; message: string; retryable: boolean } | null;
   currentIssue: CurrentIssue | null;
   settings: Settings | null;
@@ -63,12 +97,15 @@ interface State {
   dismissToast: () => void;
   generateDraft: (refreshStyle: boolean) => Promise<void>;
   insertDraft: (body: string) => Promise<void>;
+  /** 否决一条建议，落盘后重新分诊（T3.4） */
+  dismissSuggestion: (kind: SuggestedAction['kind'], value: string) => Promise<void>;
 }
 
 export const useStore = create<State>((set, get) => ({
   phase: 'idle',
   stage: null,
   card: null,
+  elapsedMs: null,
   error: null,
   currentIssue: null,
   settings: null,
@@ -105,18 +142,21 @@ export const useStore = create<State>((set, get) => ({
       currentIssue,
     });
 
-    if (!currentIssue) return;
+    // content script 未上报时走兜底，避免侧边栏永远空白（ADR-022）
+    const issue = currentIssue ?? (await issueFromActiveTab());
+    if (!issue) return;
+    if (!currentIssue) set({ currentIssue: issue });
 
     // 先查任务状态再决定动作（ADR-014）。
     // 侧边栏可能在 SW 被终止后重新打开，此时必须知道「上次那次分诊怎么样了」，
     // 而不是盲目重发一次（可能重复计费）或永远停在 loading。
-    const jobRes = await call({ type: 'GET_JOB_STATUS', key: currentIssue.key });
+    const jobRes = await call({ type: 'GET_JOB_STATUS', key: issue.key });
     const job = jobRes.type === 'JOB_STATUS' ? jobRes.job : null;
 
     if (job?.status === 'running') {
       set({ phase: 'loading', stage: job.stage });
       // 任务仍在跑：轮询等待结果，而不是重发
-      void get().awaitJob(currentIssue.key);
+      void get().awaitJob(issue.key);
       return;
     }
 
@@ -169,10 +209,13 @@ export const useStore = create<State>((set, get) => ({
 
   async refreshIssue() {
     const res = await call({ type: 'GET_CURRENT_ISSUE' });
-    if (res.type === 'CURRENT_ISSUE') {
-      set({ currentIssue: res.issue, card: null, phase: 'idle', error: null });
-      if (res.issue) void get().runTriage();
-    }
+    let issue = res.type === 'CURRENT_ISSUE' ? res.issue : null;
+
+    // 同样走兜底：content script 未注入时靠标签页 URL 识别（ADR-022）
+    if (!issue) issue = await issueFromActiveTab();
+
+    set({ currentIssue: issue, card: null, phase: 'idle', error: null });
+    if (issue) void get().runTriage();
   },
 
   async runTriage() {
@@ -195,11 +238,12 @@ export const useStore = create<State>((set, get) => ({
       return;
     }
 
-    set({ phase: 'loading', stage: 'fetching', error: null });
+    set({ phase: 'loading', stage: 'fetching', error: null, elapsedMs: null });
+    const t0 = Date.now();
     try {
       const res = await call({ type: 'TRIAGE_ISSUE', key: currentIssue.key });
       if (res.type === 'TRIAGE_RESULT') {
-        set({ phase: 'ready', card: res.card, stage: null });
+        set({ phase: 'ready', card: res.card, stage: null, elapsedMs: Date.now() - t0 });
       }
     } catch (e) {
       const err =
@@ -341,6 +385,20 @@ export const useStore = create<State>((set, get) => ({
       });
     } catch {
       set({ insertResult: '无法连接到页面，请刷新 GitHub 页面后重试' });
+    }
+  },
+
+  async dismissSuggestion(kind, value) {
+    const { currentIssue } = get();
+    if (!currentIssue) return;
+
+    try {
+      await call({ type: 'DISMISS_SUGGESTION', key: currentIssue.key, kind, value });
+      set({ actionMessage: `已否决「${value}」，后续同类建议会降低优先级` });
+      // background 已清缓存，这里重新分诊即可看到降权后的结果
+      void get().runTriage();
+    } catch (e) {
+      set({ actionMessage: e instanceof ApiError ? e.message : '否决失败' });
     }
   },
 }));

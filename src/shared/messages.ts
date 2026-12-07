@@ -13,6 +13,7 @@ import {
   CommentDraftSchema,
   CurrentIssueSchema,
   DeviceCodeSchema,
+  DismissRecordSchema,
   IssueKeySchema,
   JobRecordSchema,
   RepoStyleSchema,
@@ -73,6 +74,13 @@ export const RequestSchema = z.discriminatedUnion('type', [
   z.object({ type: z.literal('GET_JOB_STATUS'), key: IssueKeySchema }),
   /** 撤销刚执行的写操作（ADR-019） */
   z.object({ type: z.literal('UNDO_ACTION'), undo: UndoRecordSchema }),
+  /** 否决一条建议，用于后续降权（T3.4） */
+  z.object({
+    type: z.literal('DISMISS_SUGGESTION'),
+    key: IssueKeySchema,
+    kind: DismissRecordSchema.shape.kind,
+    value: z.string().min(1),
+  }),
   /** 生成回复草稿（ADR-020） */
   z.object({
     type: z.literal('DRAFT_COMMENT'),

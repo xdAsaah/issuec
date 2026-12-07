@@ -8,11 +8,16 @@ export default defineManifest({
   description: '把 GitHub issue 压缩成一张可一键执行的分诊决策卡',
   minimum_chrome_version: '114',
 
-  permissions: ['storage', 'sidePanel', 'activeTab', 'scripting'],
+  // tabs：读当前标签页 URL 作为 content script 未注入时的兜底识别（ADR-022）。
+  // 已在 host_permissions 声明 github.com，因此该权限不会带来额外站点访问。
+  permissions: ['storage', 'sidePanel', 'activeTab', 'scripting', 'tabs'],
 
   host_permissions: ['https://github.com/*', 'https://api.github.com/*'],
 
-  optional_host_permissions: ['http://localhost/*', 'https://*/*'],
+  // 模型端点按需申请（ADR-021）：安装时不索要任何非 GitHub 权限。
+  // http://*/* 覆盖局域网自建 Ollama（如 192.168.x.x:11434），
+  // 只有用户保存该端点时才会弹出授权。
+  optional_host_permissions: ['http://localhost/*', 'http://*/*', 'https://*/*'],
 
   background: {
     service_worker: 'src/background/index.ts',

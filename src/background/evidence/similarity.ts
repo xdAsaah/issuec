@@ -128,14 +128,31 @@ export function normalizeScore(raw: number, selfScore: number): number {
   return Math.min(1, raw / selfScore);
 }
 
-/** 从标题与正文中提取用于 GitHub Search 的关键词串（SPEC §7.1 第 2 阶段） */
+/**
+ * 从标题与正文中提取用于 GitHub Search 的关键词串（SPEC §7.1 第 2 阶段）。
+ *
+ * 关键教训（真实 issue #348 / #360 暴露）：多个带引号的精确短语用空格连接时，
+ * GitHub 按 **AND** 处理，任意一项不匹配整条查询就返回 0 条。
+ * 同簇 issue 往往文件名不同（`worker/agents.ts` vs `plugins/delivery/review.ts`），
+ * 用 AND 连接路径必然互相召回不到，重复检测形同虚设。
+ *
+ * 因此改为 **OR** 连接，并且：
+ * - 报错信号优先（信噪比最高），但最多 3 个，避免查询过长
+ * - 路径其次，同样用 OR
+ * - 最后用标题里的实词兜底（去掉 `in:title` 这类限定，GitHub 默认搜标题+正文）
+ */
 export function buildSearchQuery(input: DocInput): string {
-  const errors = extractErrorSignals(`${input.title}\n${input.body}`).slice(0, 2);
-  if (errors.length) return errors.map((e) => `"${e}"`).join(' ');
+  const text = `${input.title}\n${input.body}`;
 
-  const paths = extractPaths(`${input.title}\n${input.body}`).slice(0, 2);
-  if (paths.length) return paths.map((p) => `"${p}"`).join(' ');
+  const errors = extractErrorSignals(text).slice(0, 3);
+  if (errors.length) return errors.map((e) => `"${e}"`).join(' OR ');
 
-  const words = tokenizeEn(input.title).filter((w) => w.length > 3).slice(0, 4);
-  return words.join(' ');
+  const paths = extractPaths(text).slice(0, 3);
+  if (paths.length) return paths.map((p) => `"${p}"`).join(' OR ');
+
+  const words = tokenizeEn(input.title)
+    .filter((w) => w.length > 3)
+    .slice(0, 4);
+  // 无引号，让 GitHub 按词匹配；用 OR 提升召回，再靠本地 BM25 精排
+  return words.join(' OR ');
 }

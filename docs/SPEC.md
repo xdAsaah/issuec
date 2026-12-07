@@ -596,11 +596,11 @@ ready → executing(confirm dialog) → ready(回执)
 {
   "permissions": ["storage", "sidePanel", "activeTab", "scripting"],
   "host_permissions": ["https://github.com/*", "https://api.github.com/*"],
-  "optional_host_permissions": ["http://localhost/*", "https://*/*"]
+  "optional_host_permissions": ["http://localhost/*", "http://*/*", "https://*/*"]
 }
 ```
 
-模型端点通过 `optional_host_permissions` 在用户配置时动态申请，避免安装时索要全站权限——这是维护者信任的关键细节。
+模型端点通过 `optional_host_permissions` 在用户配置时动态申请，避免安装时索要全站权限——这是维护者信任的关键细节。申请时机与实现见 ADR-021。
 
 ---
 
@@ -826,3 +826,35 @@ ready → executing(confirm dialog) → ready(回执)
 - **理由**：混入其他用户的提问，会学成「提问的语气」而非「回答的语气」。这是最容易犯的错。
 - **降级**：样本 ≥5 走完整画像；1–4 只作 few-shot 不套结构；0 则用中性语气并在 UI 标注。
 - **成本**：每仓库每 7 天一次 LLM 调用（输入约 8k token），可忽略。
+
+### ADR-021 列表信号灯回推走 tabs.sendMessage，端点权限按 origin 动态申请
+
+- **背景**：M2 收尾时发现两处实现缺口——`LIST_SIGNALS` 已实现但 content script 从未调用；`optional_host_permissions` 已声明但从未申请，模型端点请求可能被拦。
+- **决策 1（回推通道）**：列表信号灯结果用 `chrome.tabs.sendMessage(tabId, res)` 推回发起请求的标签页，不复用 `broadcast`。
+  - 理由：`chrome.runtime.sendMessage` 只到扩展内部（侧边栏 / SW），content script 收不到。
+  - 实现：`route(req, senderTabId)` 从 `sender.tab?.id` 取标签页；侧边栏发起的请求无 tab 上下文，传 `undefined`。
+  - 约束：标签页已关闭或已导航时 `sendMessage` 会 reject，静默忽略。
+- **决策 2（权限申请时机）**：在设置页点击「保存」的同一个手势内调用 `chrome.permissions.request`，不先做 `contains` 查询。
+  - 理由：多一次 `await` 可能丢失用户手势，导致申请被 Chrome 拒绝。
+  - 已授权的 origin 重复 request 不会弹窗，因此无需提前查询。
+  - `optional_host_permissions` 增加 `http://*/*`，覆盖局域网自建 Ollama（如 `192.168.x.x:11434`）；用户未使用则不会弹窗。
+- **降级**：权限被拒时明确提示「未授予该端点的访问权限」，不静默失败；端点地址非法时提示格式问题。
+- **列表页两种模式的行为差异**：
+  - `cached-only`：未命中缓存的行显示可点击的「分析」，点击才调用模型（默认，控成本）。
+  - `prefetch`：未命中缓存的行显示「分析中…」，整批结束后仍无结果的行降级为可点击的「分析」，避免永久停在加载态。
+- **已知局限**：DOM 选择器基于当前 GitHub 结构，改版会失效；`MutationObserver` + 节流扫描（非防抖）保证持续变化的页面也能触发一次扫描。
+
+### ADR-022 内容脚本失效兜底 + 重复检测查询改为 OR
+
+- **背景**：真实使用暴露两个「指标达标但功能不可用」的缺陷。
+- **缺陷 1（整链路单点依赖 content script）**：侧边栏永远显示「请打开一条 issue」。根因是重新构建后 `dist/assets` 的 hash 文件名全变，Chrome 里仍是旧引用，content script 实际加载失败——整条链路无人上报 issue，用户无法自救。
+  - **决策**：sidepanel 增加兜底路径——`chrome.tabs.query` 读当前标签页 URL，用 `parseIssueFromUrl` 自行识别。
+  - 实现：URL 解析下沉到 `shared/issue-url.ts`（ADR-011 禁止 background/sidepanel import content）；新增 `tabs` 权限（github.com 已在 host_permissions，不增加额外站点访问）；监听 `tabs.onActivated` / `tabs.onUpdated` 自动重新识别；空白态提供「重新识别当前页面」按钮。
+- **缺陷 2（重复检测生产环境完全失效）**：已知同簇 issue（#348 / #360）分诊后 `duplicates` 恒为空。
+  - **根因**：`buildSearchQuery` 把多个路径用空格连接成 `"worker/agents.ts" "cli/status.ts"`，GitHub Search 按 **AND** 处理带引号的精确短语。同簇 issue 往往文件名不同，AND 必然零召回。实测该查询返回 0 条。
+  - **决策**：改为 **OR** 连接（路径、错误信号、标题词三档都是 OR），召回后靠本地 BM25 精排。
+  - **实测对比**（#348）：AND → 0 条；OR → 13 条，同簇 #360(0.356) / #375(0.276) / #372(0.215) 全部命中。
+  - **教训**：M1.4 的 G2 hit@3 = 0.80 是**离线语料上的排序指标**，不经过真实 GitHub Search 召回这一环。指标达标掩盖了「线上召回恒为 0」。这类「评测口径与生产路径不一致」的缺陷，只能靠端到端真实调用发现。
+- **同时修复的质量评分问题**（真实 issue 暴露）：
+  - `hasExpectedActualSignal` 把「实际：待验证」这类占位符当作已填写，导致质量分虚高（100 分）。改为先剥离占位符（`待验证/TBD/N/A/---` 等）再判断。
+  - `hasEnvSignal` 不认「分支名 + 空格 + 反引号 hash」（`` `upstream/main` `62feecc` ``）这种 GitHub issue 最常见写法，导致环境信息被误报缺失。已补充两条正则。

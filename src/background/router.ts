@@ -16,6 +16,7 @@ import {
 } from '@shared/types';
 
 import { getCachedCard, setCachedCard, clearCachedCard } from './cache';
+import { recordDismissal } from './dismissals';
 import { generateDraft } from './draft';
 import { executeAction, undoAction } from './executor';
 import { fetchIssueBundle } from './github/client';
@@ -39,6 +40,20 @@ import { triageIssue } from './triage';
 function broadcast(res: Response): void {
   chrome.runtime.sendMessage(res).catch(() => {
     // 无接收方（侧边栏未打开）时忽略
+  });
+}
+
+/**
+ * 把列表信号灯结果推回发起请求的标签页（ADR-009 / ADR-021）。
+ *
+ * 不能复用 broadcast：chrome.runtime.sendMessage 只到扩展内部（侧边栏 / SW），
+ * content script 收不到，必须走 chrome.tabs.sendMessage。
+ * 标签页已关闭或已导航时 sendMessage 会 reject，忽略即可。
+ */
+function pushToTab(tabId: number | undefined, res: Response): void {
+  if (tabId === undefined) return;
+  chrome.tabs.sendMessage(tabId, res).catch(() => {
+    // 标签页已关闭或内容脚本未就绪
   });
 }
 
@@ -117,12 +132,13 @@ async function handleTriage(req: Extract<Request, { type: 'TRIAGE_ISSUE' }>): Pr
  *
  * 两种模式共用同一实现，区别只在「未命中缓存时是否立即分析」：
  * - cached-only：只返回已缓存的卡片，未命中的跳过（用户点开详情页时才分析）
- * - prefetch：并发 2、上限 30 条，逐条广播 SIGNAL_RESULT
+ * - prefetch：并发 2、上限 30 条，逐条推送到发起请求的标签页
  *
  * 无论哪种模式都逐条回传，避免整页空白等几十秒。
  */
 async function handleListSignals(
-  req: Extract<Request, { type: 'LIST_SIGNALS' }>
+  req: Extract<Request, { type: 'LIST_SIGNALS' }>,
+  tabId: number | undefined
 ): Promise<Response> {
   const auth = await getAuthRecord();
   if (!auth) {
@@ -156,21 +172,26 @@ async function handleListSignals(
   }
 
   for (const item of cachedCards) {
-    broadcast({ type: 'SIGNAL_RESULT', key: item.key, card: item.card });
+    pushToTab(tabId, { type: 'SIGNAL_RESULT', key: item.key, card: item.card });
   }
 
   if (req.mode === 'cached-only') {
     return { type: 'BATCH_DONE', done: cachedCards.length };
   }
 
-  // 预取模式：后台并发执行，立即返回，结果通过广播逐条推送
-  void runPrefetch(pending, auth.token, model);
+  // 预取模式：后台并发执行，立即返回，结果通过 tabs.sendMessage 逐条推送
+  void runPrefetch(pending, auth.token, model, tabId);
 
   return { type: 'BATCH_DONE', done: cachedCards.length };
 }
 
-/** 并发上限 PREFETCH.CONCURRENCY，逐条广播结果 */
-async function runPrefetch(keys: IssueKey[], token: string, model: ModelConfig): Promise<void> {
+/** 并发上限 PREFETCH.CONCURRENCY，逐条推送到标签页 */
+async function runPrefetch(
+  keys: IssueKey[],
+  token: string,
+  model: ModelConfig,
+  tabId: number | undefined
+): Promise<void> {
   let done = 0;
   const total = keys.length;
   let cursor = 0;
@@ -185,19 +206,19 @@ async function runPrefetch(keys: IssueKey[], token: string, model: ModelConfig):
           await setCachedCard(key, model, result);
           return result;
         });
-        broadcast({ type: 'SIGNAL_RESULT', key, card });
+        pushToTab(tabId, { type: 'SIGNAL_RESULT', key, card });
       } catch {
         // 单条失败不影响整批，静默跳过——列表页不该因为一条 issue 报错而中断
       }
       done++;
-      broadcast({ type: 'BATCH_PROGRESS', done, total });
+      pushToTab(tabId, { type: 'BATCH_PROGRESS', done, total });
     }
   };
 
   await Promise.all(
     Array.from({ length: Math.min(PREFETCH.CONCURRENCY, keys.length) }, () => worker())
   );
-  broadcast({ type: 'BATCH_DONE', done });
+  pushToTab(tabId, { type: 'BATCH_DONE', done });
 }
 
 /**
@@ -306,7 +327,13 @@ async function handleJobStatus(key: IssueKey): Promise<Response> {
   return { type: 'JOB_STATUS', job };
 }
 
-export async function route(req: Request): Promise<Response> {
+/**
+ * 消息路由。
+ *
+ * `senderTabId` 只在需要回推给 content script 的场景使用（列表信号灯），
+ * 侧边栏发起的请求没有 tab 上下文，传 undefined。
+ */
+export async function route(req: Request, senderTabId?: number): Promise<Response> {
   switch (req.type) {
     case 'TRIAGE_ISSUE':
       return handleTriage(req);
@@ -346,7 +373,7 @@ export async function route(req: Request): Promise<Response> {
       return handleJobStatus(req.key);
 
     case 'LIST_SIGNALS':
-      return handleListSignals(req);
+      return handleListSignals(req, senderTabId);
 
     case 'EXECUTE_ACTION':
       return handleExecuteAction(req);
@@ -356,6 +383,14 @@ export async function route(req: Request): Promise<Response> {
 
     case 'DRAFT_COMMENT':
       return handleDraft(req);
+
+    case 'DISMISS_SUGGESTION': {
+      // 否决只影响后续生成，不改远端状态，因此无需 auth 检查
+      await recordDismissal(req.key, req.kind, req.value);
+      // 清缓存：下次分诊要按新的否决记录重新降权
+      await clearCachedCard(req.key);
+      return { type: 'OK' };
+    }
 
     case 'GET_REPO_STYLE': {
       const auth = await getAuthRecord();

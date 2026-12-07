@@ -7,6 +7,8 @@ import type { IssueKey } from '@shared/types';
 export interface ListRow {
   key: IssueKey;
   title: string;
+  /** 行根元素，供信号灯注入定位（不参与序列化） */
+  element: HTMLElement;
 }
 
 /**
@@ -34,9 +36,12 @@ export function parseIssueList(doc: Document, owner: string, repo: string): List
     if (!Number.isFinite(number) || seen.has(number)) continue;
     seen.add(number);
 
+    if (!(row instanceof HTMLElement)) continue;
+
     out.push({
       key: { owner, repo, number },
       title: (link.textContent ?? '').trim(),
+      element: row,
     });
   }
 
