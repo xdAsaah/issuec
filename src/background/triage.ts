@@ -38,6 +38,7 @@ import {
   extractErrorSignals,
   extractPaths,
   extractProposedSolution,
+  detectClaimInComments,
   normalizeScore,
 } from './evidence/similarity';
 import { isFatalFetchError, resolveReportLocations } from './evidence/locations';
@@ -378,6 +379,11 @@ function detectInProgress(bundle: IssueBundle): { inProgress: boolean; reason: s
       .join('、');
     return { inProgress: true, reason: `已指派给 ${list}` };
   }
+  // 评论里的认领（ADR-041）：实测 95 条真实 issue 里有 6 条评论写着
+  // 「我想接手提 PR」「Working on it」，而 assignees 为空、timelineItems 也没抓到 PR。
+  // 只取前 10 条，与喂给模型的评论数一致。
+  const claim = detectClaimInComments(bundle.comments.slice(0, 10));
+  if (claim.claimed) return { inProgress: true, reason: claim.reason };
   return { inProgress: false, reason: '' };
 }
 

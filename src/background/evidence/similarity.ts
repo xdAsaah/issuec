@@ -91,6 +91,40 @@ export function extractProposedSolution(text: string): {
   return { found: true, excerpt, alreadyResolved: resolvedRe.test(text) };
 }
 
+/**
+ * 评论里是否已有人认领 / 提了 PR（ADR-041）。
+ *
+ * 为什么需要：实测 95 条真实 issue 里有 6 条的评论明确写着
+ * 「我想接手提 PR」「Working on it」「Opened #329 for this」，
+ * 但 assignees 是空的、timelineItems 也没抓到关联 PR——
+ * 于是 inProgress 判定为 false，插件照样给「下一步：修复 xxx」。
+ * 用户照着做就是和正在做的人撞车。
+ *
+ * 只做文本提取，不做「谁在做」的推断：返回是否命中 + 命中的评论片段，
+ * 让用户自己确认（评论作者可能只是表达意向，不一定真在写）。
+ */
+export function detectClaimInComments(
+  comments: { author: string | null; body: string }[]
+): { claimed: boolean; reason: string } {
+  // 「我想接手 / 我来做 / 正在修 / 提了 PR / Working on it / Taking this one」
+  //
+  // 刻意不用裸 `on it`：它太宽（"rely on it"、"agree on it" 都会命中）。
+  // 只用带动作语义的完整短语，宁可漏判也不要误伤。
+  const claimRe =
+    /(我想接手|我来做|我来处理|正在修|已在修|提了\s*PR|已经提\s*PR|已提交\s*PR|开了\s*PR|opened\s+#\d+|working on it|taking this|i'?ll take|i'?d like to work|i am working|i'm working|assign me)/i;
+  for (const c of comments) {
+    const body = c.body ?? '';
+    const m = claimRe.exec(body);
+    if (!m) continue;
+    const who = c.author ? `@${c.author}` : '有人';
+    return {
+      claimed: true,
+      reason: `评论里${who}表示已在处理`,
+    };
+  }
+  return { claimed: false, reason: '' };
+}
+
 export type WeightedDoc = Map<string, number>;
 
 export interface DocInput {

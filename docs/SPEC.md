@@ -1286,3 +1286,16 @@ ready → executing(confirm dialog) → ready(回执)
 - **修法**：`finalizeActions` 增加 `finalType` 参数，在函数入口再拦一次 `other`。不能只靠上游候选为空，因为下游有补全。
 - **教训一**：**「上游拦截」在存在「下游补全」时不成立**。ADR-030 加补全时，没有回头检查那些依赖「候选为空」的保护——同类保护还有 isSpam、closed、inProgress，都在调用处拦，因此这次只漏了 other。
 - **教训二**：**集成测试不在默认套件里，等于没在守门**。这个回归存活了一个 commit 没被发现，因为 `pnpm test` 只跑 `tests/unit`。以后改核心链路必须同时跑 `pnpm vitest run --config vitest.e2e.config.ts`。
+
+### ADR-041 评论里的认领也算「进行中」
+
+- **背景**：ADR-038 用 assignees / linkedPrs 判定「进行中」，但扫真实数据发现还有第三类信号被漏掉——**评论里有人明确表示在修**。
+- **实测**：95 条 issue 里 **12 条**评论写着「我想接手提 PR」「Taking this one」「Working on it」「Opened #349 for this」，但：
+  - `assignees` 全部为空
+  - `timelineItems` 也没抓到关联 PR
+  于是 `inProgress=false`，插件照样给「下一步：修复 xxx」——用户照着做就和正在做的人撞车。
+- **其中包含我此前演示过的 #348 和 #394**：「Opened #349 for this」「I'd like to work on this」。也就是说，我之前拿这两条做效果展示时，插件给出的「下一步」其实是给一个别人正在修的 issue 派活。
+- **决策**：`detectClaimInComments` 只做文本提取（是否命中 + 命中者），不做「谁在做」的推断。判定优先级：open PR > assignee > 评论认领（最弱但实测有效）。
+- **正则刻意保守**：不用裸 `on it`（"rely on it"、"agree on it" 会误伤），只用带动作语义的完整短语。宁可漏判，也不要误伤。
+- **验证**：真实数据 12 条命中、0 误报；真实链路跑 3 条代表样本（#42 / #226 / #394）全部 `inProgress=true`、动作 0 条。
+- **教训**：**「已有人在处理」有三个来源，只查其中两个等于没查全**。数据结构里有的字段（assignees）让人误以为信号齐了，而真实项目里大量协作发生在评论里——那是最容易被忽略的地方。

@@ -7,7 +7,7 @@
 // 只看「有方案」会判错方向，必须区分「已给方案」与「已自行解决」。
 import { describe, expect, it } from 'vitest';
 
-import { extractProposedSolution } from '../../src/background/evidence/similarity';
+import { detectClaimInComments, extractProposedSolution } from '../../src/background/evidence/similarity';
 
 describe('extractProposedSolution', () => {
   it('识别「建议」类表述', () => {
@@ -57,5 +57,58 @@ describe('extractProposedSolution', () => {
     const long = `${'x'.repeat(5000)}建议改成 Y`;
     const r = extractProposedSolution(long);
     expect(r.excerpt.length).toBeLessThan(260);
+  });
+});
+
+/**
+ * 评论里的认领（ADR-041）。
+ *
+ * 实测 95 条真实 issue 里有 6 条评论明确写着「我想接手提 PR」「Working on it」
+ * 「Opened #329 for this」，但 assignees 为空、timelineItems 也没抓到 PR，
+ * 导致 inProgress=false，插件仍会派活。
+ */
+describe('detectClaimInComments', () => {
+  it('识别中文「我想接手提 PR」', () => {
+    const r = detectClaimInComments([
+      { author: 'chenjie1129', body: '你好，这个问题我想接手提 PR，如果你已经在做请告诉我。' },
+    ]);
+    expect(r.claimed).toBe(true);
+    expect(r.reason).toContain('@chenjie1129');
+  });
+
+  it('识别「Working on it」', () => {
+    expect(detectClaimInComments([{ author: 'bob', body: 'Working on it: the cut goes by code point.' }]).claimed).toBe(
+      true
+    );
+  });
+
+  it('识别「Opened #329 for this」', () => {
+    expect(detectClaimInComments([{ author: 'bob', body: 'Opened #329 for this, built on the smaller shape.' }]).claimed).toBe(
+      true
+    );
+  });
+
+  it('识别「提了 PR」', () => {
+    expect(detectClaimInComments([{ author: 'alice', body: '卡片输入这一半做好了，提了 PR：https://...' }]).claimed).toBe(
+      true
+    );
+  });
+
+  it('普通技术讨论不算认领', () => {
+    const r = detectClaimInComments([
+      { author: 'x', body: '我也遇到过这个问题，在 Windows 上必现。' },
+      { author: 'y', body: '看起来是缓存没清理导致的。' },
+    ]);
+    expect(r.claimed).toBe(false);
+  });
+
+  it('无评论时返回未认领', () => {
+    expect(detectClaimInComments([]).claimed).toBe(false);
+  });
+
+  it('作者为空时用「有人」兜底，不抛错', () => {
+    const r = detectClaimInComments([{ author: null, body: 'I will take this one.' }]);
+    expect(r.claimed).toBe(true);
+    expect(r.reason).toContain('有人');
   });
 });
