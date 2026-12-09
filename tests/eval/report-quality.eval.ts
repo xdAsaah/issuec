@@ -19,8 +19,14 @@ import { describe, it } from 'vitest';
 import { resolveReportLocations } from '../../src/background/evidence/locations';
 import { inferTypePrior } from '../../src/background/evidence/rules';
 import { detectSpam } from '../../src/background/evidence/spam';
-import { extractErrorSignals, extractPaths } from '../../src/background/evidence/similarity';
+import {
+  extractCodeIdentifiers,
+  extractErrorSignals,
+  extractPaths,
+  extractProposedSolution,
+} from '../../src/background/evidence/similarity';
 import { generateReport } from '../../src/background/model/client';
+import { isTitleRestatement } from '../../src/shared/taskcard';
 import type { ModelConfig } from '../../src/shared/types';
 
 interface RawIssue {
@@ -28,6 +34,8 @@ interface RawIssue {
   title: string;
   body: string | null;
   labels: { name: string }[] | string[];
+  /** 真实状态（ADR-044）：生产链路已按状态跳过报告，评测也要如实反映 */
+  state?: string;
 }
 
 const ROOT = join(process.cwd(), 'spike');
@@ -81,22 +89,11 @@ function isGeneric(step: string): boolean {
 /**
  * 摘要是否只是标题的复述（ADR-043）。
  *
- * 原规则 `summary.includes(title.slice(0,12)) && 长度>40` 太松：
- * 实测 #42/#269/#275/#233 全是「标题去掉标点」的复述，却都被判成 1 分。
- * 改为归一化后比较——去掉空白与标点再判断包含关系，并允许标题被截断。
+ * 直接复用产品代码里的判据，而不是在评测里再写一份——
+ * 两份实现必然漂移，那时评测就会和用户看到的效果对不上。
  */
-function normalize(s: string): string {
-  return s.replace(/[\s，。、：；！？,.:;!?"'`（）()[\]【】—\-…]/g, '').toLowerCase();
-}
-
 function copiesTitle(summary: string, title: string): boolean {
-  const s = normalize(summary);
-  const t = normalize(title);
-  if (!s) return true;
-  if (s === t) return true;
-  // 标题较长时摘要可能只复述前半段
-  const probe = t.slice(0, Math.min(t.length, 16));
-  return probe.length >= 8 && s.includes(probe);
+  return isTitleRestatement(summary, title);
 }
 
 /** 严重度理由是否空泛（换到任何 issue 都成立） */
@@ -171,6 +168,11 @@ describe('报告质量全量评测', () => {
           type: prior.type,
           errorSignals: extractErrorSignals(issueText),
           paths: extractPaths(issueText),
+          // 与生产链路保持一致（ADR-044）：此前评测漏传这三项，
+          // 测出来的效果比线上更差，属于「评测失真」。
+          identifiers: extractCodeIdentifiers(issueText),
+          proposedSolution: extractProposedSolution(issueText),
+          state: issue.state === 'CLOSED' ? 'closed' : issue.state === 'OPEN' ? 'open' : 'unknown',
         });
       } catch (e) {
         rows.push({

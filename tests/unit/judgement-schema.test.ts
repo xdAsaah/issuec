@@ -1,7 +1,11 @@
 import { describe, expect, it } from 'vitest';
 
 import { FullJudgementSchema } from '../../src/background/model/schemas';
-import { TRIAGE_SYSTEM } from '../../src/background/model/prompts';
+import {
+  REPORT_SYSTEM,
+  TRIAGE_LIGHT_SYSTEM,
+  TRIAGE_SYSTEM,
+} from '../../src/background/model/prompts';
 
 describe('FullJudgementSchema', () => {
   const valid = {
@@ -115,4 +119,70 @@ describe('提示词模板（回归防护）', () => {
   it('声明尖括号内是占位说明不要照抄', () => {
     expect(TRIAGE_SYSTEM).toContain('不要照抄');
   });
+});
+
+describe('报告提示词（ADR-043 / ADR-044）', () => {
+  // 这组断言全部来自 95 条真实输出的统计，不是凭空设想：
+  // 每一条都对应一个实测缺陷，改坏时应当立刻失败。
+  it('禁止照抄示例，避免严重度理由被模板污染', () => {
+    // 实测 #348 / #375 / #191 的 severityReason 完全相同，
+    // 因为旧版这里写了一个具体的「好例子」被逐字复用。
+    expect(REPORT_SYSTEM).toContain('不要照抄本文中的任何示例');
+  });
+
+  it('severityReason 禁止以泛词开头', () => {
+    // 实测 69/94 以「影响…」开头，只禁完整短语（「影响用户体验」）不够
+    expect(REPORT_SYSTEM).toContain('禁止以「影响」「需要」「可能」「存在」开头');
+  });
+
+  it('nextSteps 禁止以泛动词开头', () => {
+    // 实测 52/226 以「检查/确认/验证/测试」开头
+    expect(REPORT_SYSTEM).toContain('禁止以这些泛动词开头');
+    expect(REPORT_SYSTEM).toContain('「检查」「确认」「验证」');
+  });
+
+  it('nextSteps 禁止 PR 类流程性废话', () => {
+    expect(REPORT_SYSTEM).toContain('绝对禁止写「提交 PR」');
+  });
+
+  it('允许 nextSteps 为空，避免用废话凑满三条', () => {
+    // 实测 #283 三条全是废话，就是因为「必须给三条」的隐含压力
+    expect(REPORT_SYSTEM).toContain('就返回空数组');
+  });
+
+  it('summary 要求换说法，并给出自检方法', () => {
+    expect(REPORT_SYSTEM).toContain('必须换一种说法');
+    expect(REPORT_SYSTEM).toContain('大部分字词重合');
+  });
+
+  it('按 issue 类型区分根因写法（question/docs 不该硬诊断代码）', () => {
+    expect(REPORT_SYSTEM).toContain('按类型决定根因该写什么');
+    expect(REPORT_SYSTEM).toContain('不要强行诊断代码问题');
+  });
+
+  it('提示不要从 diff hunk 头抄行号', () => {
+    // 实测 #386：@@ -23,7 +42,7 @@ 的 42 被当成了文件行号
+    expect(REPORT_SYSTEM).toContain('hunk 头');
+  });
+});
+
+describe('严重度档位在三条提示词间保持一致（ADR-044）', () => {
+  // 同一个 issue 在列表页（轻量分诊）和详情页（报告）被判成两个档位，
+  // 用户会觉得插件自相矛盾。三处必须引用同一份 rubric。
+  const rubricSignals = [
+    '数据丢失/损坏、安全漏洞、进程崩溃',
+    '同一缺陷在 **2 处以上调用点**触发',
+    '局部功能异常，有明确绕过办法',
+    '体验瑕疵、文档问题、纯建议类',
+  ];
+
+  for (const [name, prompt] of [
+    ['TRIAGE_SYSTEM', TRIAGE_SYSTEM],
+    ['TRIAGE_LIGHT_SYSTEM', TRIAGE_LIGHT_SYSTEM],
+    ['REPORT_SYSTEM', REPORT_SYSTEM],
+  ] as const) {
+    it(`${name} 包含完整四档锚点`, () => {
+      for (const s of rubricSignals) expect(prompt).toContain(s);
+    });
+  }
 });

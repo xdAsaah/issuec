@@ -337,12 +337,22 @@ export async function generateReport(
   // 说明失败是**偶发**的（本地小模型在连续批量调用时输出不稳定），
   // 不是输入本身有问题。原实现只重试 1 次，偶发失败率约 5–12%。
   // 多给两次机会能把失败率压到接近 0，代价只是失败时多两次调用。
+  //
+  // ADR-044：重试提示补上与 judgeIssue 同等的字段骨架。
+  // 此前只说「不是合法 JSON」，模型不知道错在哪，第二次往往照旧失败；
+  // 报告字段更多（6 个），写错字段名或漏字段的概率比分诊更高。
+  const RETRY_HINT = `上一次的输出不是合法 JSON（{ERR}）。
+请立刻只输出一个 JSON 对象，不要任何解释、不要 markdown 代码块。
+字段名必须逐字使用下面这些，不要自创、不要漏：
+
+{"summary":"不超过60字","rootCause":"根因","locations":["path/to/file.ts:123"],"severity":"critical|high|medium|low","severityReason":"具体影响面","nextSteps":["具体动作"]}
+
+若确实没有代码位置，locations 给空数组 []；若给不出具体下一步，nextSteps 给空数组 []。`;
+
   let lastError = '';
   for (let attempt = 0; attempt < 3; attempt++) {
     const prompt =
-      attempt === 0
-        ? user
-        : `${user}\n\n上一次的输出不是合法 JSON（${lastError}）。请只输出一个 JSON 对象，不要任何其他文字、不要 markdown 代码块。`;
+      attempt === 0 ? user : `${user}\n\n${RETRY_HINT.replace('{ERR}', lastError)}`;
     try {
       const raw = await chat(config, REPORT_SYSTEM, prompt, reportTokens);
       const parsed = ReportJudgementSchema.safeParse(extractJsonObject(raw));

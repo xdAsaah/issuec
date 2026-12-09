@@ -174,6 +174,30 @@ describe('isTitleRestatement', () => {
   it('空摘要 → false（交给上层决定不显示）', () => {
     expect(isTitleRestatement('', '某标题')).toBe(false);
   });
+
+  // ADR-044：只换连接词的复述，第一级「完全相等」判不出来
+  it('实测 #233 回归：只把连接词换掉仍算复述', () => {
+    const title = 'init 不校验 --command 里的程序是否存在：装好了但规则永远跑不起来';
+    const summary = 'init 不校验 --command 里的程序是否存在，导致规则永远跑不起来';
+    expect(isTitleRestatement(summary, title)).toBe(true);
+  });
+
+  it('实测 #269 回归：真正重写的摘要不算复述', () => {
+    const title = 'worker 第一次没找到 Agent 程序后一直报「找不到」，直到重启';
+    const summary = '查找失败的结果被缓存，导致后续每轮都直接报错';
+    expect(isTitleRestatement(summary, title)).toBe(false);
+  });
+
+  it('实测 #42 回归：真摘要与标题重合度低，不误杀', () => {
+    const title = '规则删除或改名后，队列中的 run 会永久卡住且没有提示';
+    const summary = 'run 引用的规则已不存在，但队列仍按旧规则等待';
+    expect(isTitleRestatement(summary, title)).toBe(false);
+  });
+
+  it('短标题不做覆盖率判断，避免误杀', () => {
+    // 「修复崩溃」只有 4 字，任何提到崩溃的摘要都会高度重合
+    expect(isTitleRestatement('崩溃发生在解析 JSON 时', '修复崩溃')).toBe(false);
+  });
 });
 
 describe('buildTaskPrompt 摘要去重（ADR-043）', () => {

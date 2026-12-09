@@ -752,6 +752,10 @@ async function buildReportSafely(
   localSignals: {
     errorSignals: string[];
     paths: string[];
+    /** 本地已提取的代码标识符（ADR-044）：让模型在具体名字上描述，而不是空泛而谈 */
+    identifiers: string[];
+    /** 作者已给方案（ADR-044）：避免把方案当根因、或把方案抄进下一步 */
+    proposedSolution: { found: boolean; excerpt: string; alreadyResolved: boolean };
   },
   deps: TriageDeps
 ): Promise<IssueReport | null> {
@@ -763,6 +767,9 @@ async function buildReportSafely(
       type,
       errorSignals: localSignals.errorSignals,
       paths: localSignals.paths,
+      identifiers: localSignals.identifiers,
+      proposedSolution: localSignals.proposedSolution,
+      state: issueStateOf(bundle),
     });
   } catch {
     return null;

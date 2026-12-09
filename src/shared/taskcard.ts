@@ -153,6 +153,14 @@ export function buildTaskPrompt({ card, body }: TaskCardInput): string {
  *
  * 提示词已要求「换一种说法」，但小模型仍会偶发照抄。这里做确定性兜底：
  * 展示层不重复渲染，而不是指望模型每次都遵守。
+ *
+ * 判定分两级（ADR-044 补充第二级）：
+ * 1. 去标点空格后完全相等 → 复述
+ * 2. 摘要覆盖了标题的大部分字符 → 复述
+ *
+ * 为什么需要第 2 级：实测 #233 摘要「init 不校验 --command 里的程序是否存在，
+ * 导致规则永远跑不起来」，标题「...：装好了但规则永远跑不起来」——
+ * 只把「装好了但」换成「导致」，第 1 级判不出来，用户仍会看到两句几乎一样的话。
  */
 export function isTitleRestatement(summary: string, title: string): boolean {
   const norm = (s: string) =>
@@ -160,7 +168,35 @@ export function isTitleRestatement(summary: string, title: string): boolean {
       .replace(/[\s，。、：；！？,.:;!?"'`（）()[\]【】—\-…]/g, '')
       .toLowerCase();
   const a = norm(summary);
-  return a.length > 0 && a === norm(title);
+  const b = norm(title);
+  if (!a) return false;
+  if (a === b) return true;
+  // 标题太短时（如「修复崩溃」）字符重合是必然的，不能用覆盖率判断
+  if (b.length < 12) return false;
+  return longestCommonSubsequence(a, b) / b.length >= 0.75;
+}
+
+/**
+ * 最长公共子序列长度（字符级）。
+ *
+ * 中文没有空格分词，用 LCS 比「包含」判断更合适：
+ * 「查找失败的结果被缓存」与「worker 一直报找不到」的 LCS 很低，不会被误杀；
+ * 而「把连接词换掉」的复述，LCS 接近标题全长。
+ *
+ * 输入长度都在 120 字以内（schema 上限），O(n·m) 完全够用。
+ */
+function longestCommonSubsequence(a: string, b: string): number {
+  const A = [...a];
+  const B = [...b];
+  let prev = new Array<number>(B.length + 1).fill(0);
+  for (let i = 1; i <= A.length; i++) {
+    const cur = new Array<number>(B.length + 1).fill(0);
+    for (let j = 1; j <= B.length; j++) {
+      cur[j] = A[i - 1] === B[j - 1] ? (prev[j - 1] ?? 0) + 1 : Math.max(prev[j] ?? 0, cur[j - 1] ?? 0);
+    }
+    prev = cur;
+  }
+  return prev[B.length] ?? 0;
 }
 
 /**
