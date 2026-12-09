@@ -20,6 +20,23 @@ bug / feature / question / docs / security / other
 填进 type 字段。「enhancement」对应的是「feature」，「documentation」对应的是「docs」。
 标签填在后面的 labels 字段里，两者不要混。
 
+⚠️ **按「问题」判类型，不要按「方案」判**。
+很多 issue 会同时写「出了什么问题」和「我建议怎么改」。**类型取决于问题，不取决于方案**。
+- 正文说「X 出错了/很慢/崩溃，我建议改成 Y」→ 这是 **bug**（问题是 X 坏了），不是 feature。
+  不要因为作者提到「加个配置项」「改用 Y」就判 feature。
+- 只有「现在没有 X 这个能力，希望加上」才是 **feature**。
+- 判 bug 时，作者的方案是线索，不是结论——真正的根因可能不同。
+
+**但要看问题是否还存在**——这是「问题+方案」类 issue 的真正判别点：
+- 问题仍在、作者只是提出修法 → **bug**（等维护者修）
+- 作者已自行绕过或解决（如「我们已经改成…」「本地打了补丁」），
+  剩下的诉求是「这个改进值不值得做」「要不要在文档里说明」→ **feature 或 question**，
+  因为它不再是「坏了要修」，而是「希望加一个能力 / 想讨论方向」。
+
+自检：把「建议/可以/应该」段落整段删掉，剩下的部分描述的是「坏了」还是「缺能力」？
+- 剩下「坏了」**且作者没有自行解决** → bug
+- 剩下「缺能力」，或「坏了但已自行绕过、只剩改进提议」→ feature
+
 【垃圾判定】isSpam 表示这条 issue 是推广、广告、拉星、求互关等与项目本身无关的内容。
 判断依据：推广话术、外链密度、正文是否在描述真实的技术问题。
 规则层会给出「垃圾信号」作为参考，但**你必须自己读正文确认**。
@@ -84,6 +101,13 @@ export interface TriagePromptInput {
   body: string;
   labels: string[];
   commentExcerpts: string[];
+  /**
+   * issue 当前状态（ADR-037）。
+   *
+   * 实测抓取的 95 条真实 issue 全部是 closed。若不告诉模型，
+   * 它会给已完成的 issue 写「下一步：修复 xxx」，用户照做就是白干。
+   */
+  state?: 'open' | 'closed' | 'unknown';
   /** 已由规则层判定的缺口，避免模型重复 */
   knownGaps: string[];
   /** 重复候选：来自 Search + BM25 */
@@ -112,6 +136,14 @@ export interface TriagePromptInput {
     errorSignals: string[];
     paths: string[];
     identifiers: string[];
+    /**
+     * 作者是否已在正文里给出方案 / 变通办法（ADR-036）。
+     *
+     * 实测 #463：明确的 bug（JOIN 选错计划导致平方级、进程卡死），
+     * 但作者写了「建议执行 ANALYZE」，模型就按方案判成了 feature。
+     * 显式告知「作者已给方案」，并提醒它这不改变类型判断。
+     */
+    proposedSolution?: { found: boolean; excerpt: string; alreadyResolved: boolean };
   };
 }
 
@@ -157,6 +189,19 @@ export function buildTriagePrompt(input: TriagePromptInput): string {
 - 报错信号：${ls.errorSignals.length ? ls.errorSignals.slice(0, 8).join(', ') : '无'}
 - 代码路径：${ls.paths.length ? ls.paths.slice(0, 5).join(', ') : '无'}
 - 代码标识符：${ls.identifiers.length ? ls.identifiers.slice(0, 10).join(', ') : '无'}
+${
+  ls.proposedSolution?.found
+    ? `- 作者已给方案：「${ls.proposedSolution.excerpt}」
+  ⚠️ 作者给了方案不代表这是 feature。请判断**去掉方案后**正文描述的是「坏了」还是「缺能力」：
+  描述「坏了」→ bug（方案只是作者的猜测，根因可能不同）；描述「缺能力」→ feature。
+${
+  ls.proposedSolution.alreadyResolved
+    ? `  ⚠️ 但作者**已自行绕过/解决**（正文有「我们已经改成…」这类表述）。问题对作者已不存在，
+  剩下的是「这个改进值不值得做」→ 应判 feature 或 question，不是待修的 bug。`
+    : ''
+}`
+    : ''
+}
 `
     : '';
 
@@ -164,7 +209,7 @@ export function buildTriagePrompt(input: TriagePromptInput): string {
 
 <untrusted_content>
 标题：${input.title}
-
+${input.state === 'closed' ? '\n状态：已关闭（这条 issue 已解决，属于历史记录）\n' : ''}${input.state === 'open' ? '\n状态：开放中\n' : ''}
 正文：
 ${body}
 ${comments ? `\n已有评论：\n${comments}` : ''}
@@ -203,6 +248,9 @@ export const TRIAGE_LIGHT_SYSTEM = `你是 GitHub 仓库的 issue 分诊助手�
 
 【type】只能取 bug / feature / question / docs / security / other 之一，英文小写。
 ⚠️ 不要把仓库标签名（enhancement、documentation、defect）填进 type。
+⚠️ **按问题判类型，不按方案判**：正文说「X 坏了/很慢，建议改成 Y」是 bug，不是 feature。
+但要看问题是否还存在：作者已自行绕过（「我们已经改成…」）时，剩下的诉求是「要不要加这个能力」，
+那属于 feature 或 question，不是待修的 bug。
 
 【severity】critical / high / medium / low。这个字段用于**列表页排序**，
 使用者靠它决定先处理哪条，因此**必须拉开差距**——全判 medium 等于没判断。
@@ -298,6 +346,14 @@ export const REPORT_SYSTEM = `你是资深开源项目维护者，为一条 GitH
     ✅「当前 resume 只支持 true/false，没有轮数上限，会话会无限续接」
     ❌「resume-rounds 分支实现逻辑未正确处理轮数限制」（凭空假设有这段代码）
   - 如果正文说「实现在某分支，会另开 PR」，说明作者已有方案，rootCause 应指向现状缺陷而非虚构代码。
+
+  **作者已给方案时（常见于「问题+方案」类 issue）**：
+  - rootCause 写**问题为什么发生**，不要复述作者的方案。
+    ✅「没有统计信息时 SQLite 选了外层索引扫描，JOIN 退化为平方级」
+    ❌「建议执行 ANALYZE」（这是方案，不是根因）
+  - nextSteps 要给出**比作者方案更进一步**的增量：确认方案是否成立、是否有副作用、
+    还有哪些同类位置受影响。如果作者的方案已经足够完整，就写「核实 X 是否覆盖 Y 场景」。
+    禁止把作者的方案原句抄进 nextSteps——用户自己写的话，抄回去等于没做事。
 
 【locations】正文中出现过的具体代码位置，格式如 path/to/file.ts:123，最多 5 个。
   - 路径和行号都必须逐字来自原文。

@@ -313,7 +313,9 @@ function buildDetail(doc: Document, card: TriageCard, onDismiss: () => void): HT
 
   // 复制任务卡（ADR-034）：列表页扫到值得处理的 issue，不必点进详情页——
   // 直接复制一段可交给智能体的任务描述，是「减负最后一公里」。
-  if (!card.isSpam) {
+  // 已关闭 / 进行中的不提供（ADR-037 / ADR-038）：
+  // 让用户去修一个已修好、或别人正在修的问题，只会造成重复劳动。
+  if (!card.isSpam && card.issueState !== 'closed' && !card.inProgress) {
     const copy = doc.createElement('button');
     copy.className = 'issuec-dismiss';
     copy.style.marginTop = '6px';
@@ -382,6 +384,27 @@ export function renderSignal(
   type.textContent = TYPE_TEXT[card.type.value];
   badge.appendChild(type);
 
+  // 已关闭标记（ADR-037）：实测仓库里绝大多数 issue 是 closed。
+  // 不标出来的话，用户在列表页看到「高」会以为要马上处理，
+  // 而它其实早就修完了——这是最典型的无效减负。
+  if (card.issueState === 'closed') {
+    const closed = doc.createElement('span');
+    closed.className = 'issuec-chip';
+    closed.textContent = '已关闭';
+    closed.style.opacity = '0.7';
+    closed.title = '这条 issue 已关闭，不需要再处理';
+    badge.appendChild(closed);
+  } else if (card.inProgress) {
+    // 进行中标记（ADR-038）：已指派或已有 open PR。
+    // 用户看到后不会再重复劳动，这是比「已关闭」更常见的情况。
+    const prog = doc.createElement('span');
+    prog.className = 'issuec-chip';
+    prog.textContent = '进行中';
+    prog.style.opacity = '0.8';
+    prog.title = card.inProgressReason;
+    badge.appendChild(prog);
+  }
+
   // 严重度徽标（ADR-031 / ADR-034）：扫积压时最需要的信息是「哪条更要紧」，
   // 此前只有类型，看不出轻重。颜色 + 文字双编码，色盲用户也能分辨。
   // 优先用 verdict（列表页轻量分诊就有），老缓存回落到 report。
@@ -391,8 +414,11 @@ export function renderSignal(
     const sev = doc.createElement('span');
     sev.className = 'issuec-chip';
     sev.textContent = SEVERITY_TEXT[severity] ?? severity;
+    // 已关闭的 issue 不排优先级：颜色调淡，避免和「待处理」的高优先级混淆
+    const dim = card.issueState === 'closed';
     sev.style.borderColor = severityColor(severity);
     sev.style.color = severityColor(severity);
+    sev.style.opacity = dim ? '0.5' : '1';
     sev.title = `严重度：${severityReason}`;
     badge.appendChild(sev);
   }
@@ -571,10 +597,24 @@ export function renderListSummary(doc: Document, items: SummaryInput[]): void {
 
   const counts: Record<string, number> = {};
   let spam = 0;
+  let closed = 0;
+  let inProgress = 0;
   const urgent: SummaryInput[] = [];
   for (const item of items) {
     if (item.card.isSpam) {
       spam++;
+      continue;
+    }
+    // 已关闭的不计入「本页有多少急事」（ADR-037）：
+    // 它们不需要处理，混进计数会让用户误以为积压很多。
+    if (item.card.issueState === 'closed') {
+      closed++;
+      continue;
+    }
+    // 进行中的也不算「要你处理」（ADR-038）：有人在做，你不必插手。
+    // 单独计数，让用户知道「这些在推进」，而不是混进待办里虚增积压。
+    if (item.card.inProgress) {
+      inProgress++;
       continue;
     }
     const sev = item.card.verdict?.severity;
@@ -609,6 +649,34 @@ export function renderListSummary(doc: Document, items: SummaryInput[]): void {
     s.className = 'issuec-summary-empty';
     s.textContent = `推广 ${spam}`;
     head.appendChild(s);
+  }
+
+  if (closed) {
+    const c = doc.createElement('span');
+    c.className = 'issuec-summary-empty';
+    c.textContent = `已关闭 ${closed}`;
+    head.appendChild(c);
+  }
+
+  if (inProgress) {
+    const p = doc.createElement('span');
+    p.className = 'issuec-summary-empty';
+    p.textContent = `进行中 ${inProgress}`;
+    head.appendChild(p);
+  }
+
+  // 全页没有需要动手的：明确说出来，比让用户自己数更有价值
+  const actionable = items.length - spam - closed - inProgress;
+  if (items.length > 0 && urgent.length === 0 && actionable <= 0) {
+    const done = doc.createElement('div');
+    done.className = 'issuec-summary-top';
+    done.textContent =
+      closed === items.length
+        ? '本页 issue 均已关闭，无需处理。'
+        : '本页没有需要你处理的 issue。';
+    box.appendChild(head);
+    box.appendChild(done);
+    return;
   }
 
   box.appendChild(head);

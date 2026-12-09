@@ -37,6 +37,7 @@ import {
   extractCodeIdentifiers,
   extractErrorSignals,
   extractPaths,
+  extractProposedSolution,
   normalizeScore,
 } from './evidence/similarity';
 import { isFatalFetchError, resolveReportLocations } from './evidence/locations';
@@ -134,6 +135,8 @@ export async function triageIssue(key: IssueKey, deps: TriageDeps): Promise<Tria
     errorSignals: extractErrorSignals(allText),
     paths: extractPaths(allText),
     identifiers: extractCodeIdentifiers(allText),
+    // 作者已给方案时显式告知模型，避免它按「方案」而非「问题」判类型（ADR-036）
+    proposedSolution: extractProposedSolution(allText),
   };
 
   // 轻量模式走精简提示词（ADR-034）：只要求 type/severity/oneLiner/isSpam，
@@ -154,6 +157,7 @@ export async function triageIssue(key: IssueKey, deps: TriageDeps): Promise<Tria
         title: bundle.title,
         body: bundle.body,
         labels: bundle.labels,
+        state: issueStateOf(bundle),
         commentExcerpts: bundle.comments.map((c) => c.body),
         knownGaps: ruleQuality.gaps.map((g) => g.field),
         duplicateCandidates: duplicateHits.map((h) => ({
@@ -183,9 +187,12 @@ export async function triageIssue(key: IssueKey, deps: TriageDeps): Promise<Tria
   // ---------- 3.5 报告生成（ADR-027） ----------
   // 垃圾内容不生成报告：报告的价值是帮维护者理解问题，垃圾没有可理解的问题。
   // 轻量模式（列表页）不生成报告：一条要几秒，整页跑不完（ADR-034）。
+  // 已关闭的 issue 不生成报告（ADR-037）：报告的价值是「下一步怎么做」，
+  // 而它已经做完了。为此再花一次模型调用 + 取码是纯浪费。
   // 失败一律降级为 null，卡片仍可用（UI 回落到六区块视图）。
+  const bundleClosed = issueStateOf(bundle) === 'closed';
   const report =
-    deps.light || isSpamReportSkipped(judgement)
+    deps.light || bundleClosed || isSpamReportSkipped(judgement)
       ? null
       : await buildReportSafely(bundle, type.value, localSignals, deps);
 
@@ -194,20 +201,55 @@ export async function triageIssue(key: IssueKey, deps: TriageDeps): Promise<Tria
   // 模型判为垃圾时不给重复/负责人/动作（ADR-026）：
   // 与「other 不给动作」同一原则——不该替垃圾内容做任何分类或指派。
   const isSpam = judgement?.isSpam ?? false;
-  const duplicates = isSpam ? [] : selectDuplicates(duplicateHits, judgement, bundle);
-  const owners = isSpam ? [] : selectOwners(ownerPool, judgement);
+
+  /**
+   * 已关闭的 issue 不再产出「待办」（ADR-037）。
+   *
+   * 实测抓取的 95 条真实 issue 全部是 closed，而插件此前完全不看状态，
+   * 照样给出「下一步：修复 xxx」和「建议动作：加 bug 标签」。
+   * 对已经解决的 issue，这些待办没有任何意义——用户照着做就是白干。
+   *
+   * 处理方式：仍给出类型/严重度/一句话（用于回溯与检索），
+   * 但不给动作、不给「下一步」——那是对**未完成工作**的承诺。
+   */
+  const issueState = issueStateOf(bundle);
+  const isClosed = issueState === 'closed';
+
+  /**
+   * 是否已有人在处理（ADR-038）。
+   *
+   * 与「已关闭」同一类浪费：issue 还是 open，但已指派给某人或已有 open PR 在修。
+   * 此时再给「下一步：修复 xxx」会诱导重复劳动。
+   *
+   * 判定只用本地事实（assignees / linkedPrs），不做模型推断——
+   * 这两个字段从 M1 就解析了，却只用于负责人候选，从没参与「要不要派活」。
+   */
+  const progress = detectInProgress(bundle);
+
+  // 已关闭 → 不派活；已在处理 → 不给「动作建议」但保留报告（让用户知道进展）
+  const suppressWork = isClosed;
+  const duplicates = isSpam || suppressWork ? [] : selectDuplicates(duplicateHits, judgement, bundle);
+  const owners = isSpam || suppressWork || progress.inProgress ? [] : selectOwners(ownerPool, judgement);
 
   // 动作候选依赖最终类型：规则先验可能判为 other（如中文标题未命中关键词），
   // 而模型能正确判为 bug。若用先验类型生成候选，模型挑对了也没有候选可选。
-  const actionCandidates = isSpam ? [] : collectActionCandidates(type.value, bundle, ownerPool);
-  const rawActions = finalizeActions(
-    actionCandidates,
-    judgement,
-    evidence,
-    type.confidence,
-    bundle.repoLabels,
-    `${bundle.title}\n${bundle.body}`
-  );
+  const actionCandidates =
+    isSpam || suppressWork ? [] : collectActionCandidates(type.value, bundle, ownerPool);
+  // 垃圾内容一律不给动作（ADR-026）。
+  // 注意不能只依赖「候选为空」——finalizeActions 会把模型给的标签按仓库标签表补回来，
+  // 实测 #90 判为 isSpam=true 却仍产出 enhancement 动作，等于给垃圾信息做分类。
+  // 已有人在处理时也不给动作（ADR-038）：再加标签/指派是在打扰正在做的人。
+  const rawActions = isSpam || suppressWork || progress.inProgress
+    ? []
+    : finalizeActions(
+        actionCandidates,
+        judgement,
+        evidence,
+        type.confidence,
+        bundle.repoLabels,
+        `${bundle.title}\n${bundle.body}`,
+        type.value
+      );
 
   // 应用用户的历史否决（T3.4）：被否决过的建议降低置信度，
   // 降到低置信区间后 UI 自然不再给执行入口。
@@ -230,8 +272,11 @@ export async function triageIssue(key: IssueKey, deps: TriageDeps): Promise<Tria
     isSpam,
     spamReason: judgement?.spamReason ?? '',
     report,
-    verdict: buildVerdict(judgement, report, isSpam),
+    verdict: buildVerdict(judgement, report, isSpam, isClosed, progress),
     detailLevel: deps.light ? 'light' : 'full',
+    issueState,
+    inProgress: progress.inProgress,
+    inProgressReason: progress.reason,
     model: { provider: deps.model.provider, name: deps.model.model },
     generatedAt: Date.now(),
     promptVersion: PROMPT_VERSION,
@@ -251,22 +296,92 @@ export async function triageIssue(key: IssueKey, deps: TriageDeps): Promise<Tria
 function buildVerdict(
   judgement: FullJudgement | null,
   report: IssueReport | null,
-  isSpam: boolean
-): TriageCard['verdict'] {  // 垃圾内容不评价严重度——它不该占用「多急」这个语义
+  isSpam: boolean,
+  isClosed = false,
+  progress: { inProgress: boolean; reason: string } = { inProgress: false, reason: '' }
+): TriageCard['verdict'] {
+  // 垃圾内容不评价严重度——它不该占用「多急」这个语义
   if (isSpam) return null;
+
+  // 已关闭（ADR-037）：必须能标出来，**不依赖模型是否给了 severity**。
+  // 早期实现先判 severity 再处理 isClosed，导致模型漏填 severity 时
+  // 连「已关闭」都显示不出来，用户仍会以为要处理。
+  if (isClosed) {
+    const severity = judgement?.severity ?? report?.severity ?? 'low';
+    const body = judgement?.oneLiner || report?.summary || '';
+    return {
+      severity,
+      severityReason: judgement?.severityReason || report?.severityReason || '',
+      oneLiner: body ? `已关闭 · ${body}` : '已关闭，无需处理',
+    };
+  }
 
   const severity = judgement?.severity ?? report?.severity ?? null;
   if (!severity) return null;
 
+  const body = judgement?.oneLiner || report?.summary || '';
+  // 已在处理（ADR-038）：标注出来，用户就不会去重复劳动。
+  // 注意仍保留严重度——它依然是「这条多急」的事实，只是不用你动手。
+  if (progress.inProgress) {
+    return {
+      severity,
+      severityReason: judgement?.severityReason || report?.severityReason || '',
+      oneLiner: body ? `进行中（${progress.reason}） · ${body}` : `进行中（${progress.reason}）`,
+    };
+  }
+
   return {
     severity,
     severityReason: judgement?.severityReason || report?.severityReason || '',
-    oneLiner: judgement?.oneLiner || report?.summary || '',
+    oneLiner: body,
   };
 }
 
-// ---------- 重复检测 ----------
+/**
+ * 归一化 issue 状态（ADR-037）。
+ *
+ * GraphQL 返回大写 OPEN/CLOSED，未知时给 'unknown'——不臆断，
+ * 下游按「未知当作 open」处理（宁可多给一次待办，也不要漏掉真待办）。
+ */
+function issueStateOf(bundle: IssueBundle): 'open' | 'closed' | 'unknown' {
+  const s = bundle.state.toUpperCase();
+  if (s === 'CLOSED') return 'closed';
+  if (s === 'OPEN') return 'open';
+  return 'unknown';
+}
 
+/**
+ * 判定 issue 是否已有人在处理（ADR-038）。
+ *
+ * 只用本地事实，不做模型推断——这是「事实」不是「判断」，
+ * 让模型去猜「有没有人在做」既不可靠也没必要。
+ *
+ * 两个信号：
+ * - 已指派（assignees 非空）：维护者已经认领
+ * - 有关联的 open PR：有人在修，且还没合
+ *
+ * 关闭的 PR 不算——那是修过又放弃/已合并的历史记录。
+ */
+function detectInProgress(bundle: IssueBundle): { inProgress: boolean; reason: string } {
+  const openPrs = bundle.linkedPrs.filter((pr) => pr.state.toUpperCase() === 'OPEN');
+  if (openPrs.length) {
+    const list = openPrs
+      .slice(0, 2)
+      .map((pr) => `#${pr.number}`)
+      .join('、');
+    return { inProgress: true, reason: `已有 PR ${list} 在修` };
+  }
+  if (bundle.assignees.length) {
+    const list = bundle.assignees
+      .slice(0, 2)
+      .map((a) => `@${a}`)
+      .join('、');
+    return { inProgress: true, reason: `已指派给 ${list}` };
+  }
+  return { inProgress: false, reason: '' };
+}
+
+// ---------- 重复检测 ----------
 interface ScoredHit extends SearchHit {
   similarity: number;
 }
@@ -436,8 +551,19 @@ function finalizeActions(
   evidence: Evidence[],
   typeConfidence: number,
   repoLabels: string[],
-  issueText: string
+  issueText: string,
+  finalType: IssueType
 ): SuggestedAction[] {
+  /**
+   * other 类型不给任何动作（T3.3）。
+   *
+   * 必须在**这里**再拦一次，而不是只靠 collectActionCandidates 返回空数组：
+   * 下面的 ADR-030 补全会把模型给的标签按仓库标签表补回来，
+   * 绕过了「候选为空」这道门。实测这条回归让「other 不给动作」失效——
+   * 模型判 other（无法归类）却仍给 bug 标签，等于把「无法判断」包装成「已判断」。
+   */
+  if (finalType === 'other') return [];
+
   const available = new Set(evidence.map((e) => e.id));
 
   // 模型挑过的 label 优先；未挑则保留规则候选
@@ -514,9 +640,12 @@ function mergeQuality(
   // qualityAdjustment / qualityReason 一并失效——没有分数，微调无从谈起。
   const gaps = [...rule.gaps];
   for (const g of judgement.semanticGaps) {
-    if (!gaps.some((x) => x.field === g.field)) {
-      gaps.push({ field: g.field, description: `正文未覆盖${g.field}`, severity: g.severity });
-    }
+    // 按「归一化后的字段名」去重，而不是完全相等（ADR-035）。
+    // 实测 #348 同时出现「预期与实际」（规则层中文名）和「expected_vs_actual」
+    // （模型英文名），UI 上就是同一条缺口显示了两次。
+    const key = normalizeGapField(g.field);
+    if (gaps.some((x) => normalizeGapField(x.field) === key)) continue;
+    gaps.push({ field: g.field, description: `正文未覆盖${g.field}`, severity: g.severity });
   }
   if (judgement.isLikelyAiGenerated && !gaps.some((x) => x.field === '疑似 AI 生成')) {
     gaps.push({
@@ -527,6 +656,30 @@ function mergeQuality(
   }
 
   return { gaps };
+}
+
+/**
+ * 缺口字段名归一化（ADR-035）。
+ *
+ * 规则层用中文名（「预期与实际」），模型常用英文（expected_vs_actual）。
+ * 两者指向同一个缺口，不去重会在 UI 上重复显示。
+ * 只处理已知的同义词，不做模糊匹配——认不出来的保持原样。
+ */
+const GAP_FIELD_ALIASES: Record<string, string> = {
+  expected_vs_actual: '预期与实际',
+  expectedactual: '预期与实际',
+  expected: '预期与实际',
+  repro: '复现步骤',
+  repro_steps: '复现步骤',
+  steps_to_reproduce: '复现步骤',
+  environment: '环境信息',
+  env: '环境信息',
+  version: '环境信息',
+};
+
+function normalizeGapField(field: string): string {
+  const key = field.trim().toLowerCase().replace(/[\s-]/g, '_');
+  return GAP_FIELD_ALIASES[key] ?? field.trim();
 }
 
 /** 模型失败降级：返回 null，由各 resolve 函数回退到规则结果 */

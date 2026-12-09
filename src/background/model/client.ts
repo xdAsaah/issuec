@@ -255,8 +255,12 @@ export async function chatOnce(config: ModelConfig, system: string, user: string
 /**
  * 分诊判断。
  *
- * 失败策略（SPEC §6.3）：schema 不合规时重试 1 次，附「只输出 JSON」的纠正提示；
- * 再失败则抛 SCHEMA_INVALID，由编排层降级为仅规则结果。
+ * 失败策略（SPEC §6.3）：schema 不合规时重试，最多 2 次。
+ *
+ * ADR-036 修正：实测 #394（6597 字长文）两次都失败，且失败形态不同——
+ * 第一次模型写了一整篇分析散文，第二次自创了 `issue_type` / `description` 字段。
+ * 根因是**长正文把输出格式要求稀释了**：格式说明在 system 里，离得太远。
+ * 因此重试时把格式要求追加到用户消息**末尾**（近因效应），并给出最小可用示例。
  */
 export async function judgeIssue(
   config: ModelConfig,
@@ -268,7 +272,17 @@ export async function judgeIssue(
   const parsed = FullJudgementSchema.safeParse(first);
   if (parsed.success) return parsed.data;
 
-  const retryUser = `${user}\n\n上一次的输出不是合法 JSON。请只输出一个 JSON 对象，不要任何其他文字。`;
+  // 重试：格式要求放在消息末尾，并给出一个最小骨架，
+  // 比「请只输出 JSON」更能压住模型写散文的倾向
+  const retryUser = `${user}
+
+---
+上一次的输出不是合法 JSON 对象（可能写成了分析文字，或用了错误的字段名）。
+请立刻只输出一个 JSON 对象，不要任何解释、不要 markdown 代码块。
+字段名必须逐字使用下面这些，不要自创（不要用 issue_type、description 之类）：
+
+{"type":"bug|feature|question|docs|security|other","typeConfidence":0.0-1.0,"typeRationale":"一句话理由","severity":"critical|high|medium|low","severityReason":"具体影响面","oneLiner":"不超过40字","isSpam":false,"spamReason":"","qualityAdjustment":0,"qualityReason":"","semanticGaps":[],"isLikelyAiGenerated":false,"duplicates":[],"owners":[],"labels":[]}`;
+
   const second = extractJsonObject(await chat(config, TRIAGE_SYSTEM, retryUser));
   const retried = FullJudgementSchema.safeParse(second);
   if (retried.success) return retried.data;

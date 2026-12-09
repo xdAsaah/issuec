@@ -101,6 +101,17 @@ export function filterImplausibleLabels(
   const hasEnvInfo = /环境|environment|Windows|macOS|Linux|Node\.?js?\s*v?\d|版本|version|commit|提交/i.test(text);
   // 是否属于「复杂问题」——这类不该标 good first issue
   const isComplex = /并发|竞态|race|死锁|状态机|协议|protocol|架构|性能|优化|事务|一致性|schema|迁移/i.test(text);
+  /**
+   * 「新增能力」类改动也不适合 good first issue（ADR-035）。
+   *
+   * 实测 #323「把飞书群 bot 作为一种 Agent」被判 good first issue——
+   * 它要新增一种 Agent 类型并通用化交互逻辑，涉及架构扩展，
+   * 绝不是新人能独立完成的。而正文里没有任何「并发/协议」等关键词，
+   * 原规则因此漏判。
+   */
+  const isNewCapability = /新增一种|新增.*类型|新的.*类型|通用化|抽象为|重构|改为通用|通用解决方案|插件化/i.test(
+    text
+  );
 
   for (const label of labels) {
     const low = label.toLowerCase();
@@ -117,9 +128,12 @@ export function filterImplausibleLabels(
       continue;
     }
 
-    // good first issue：涉及复杂主题就剔除
-    if (/good.?first/.test(low) && isComplex) {
-      dropped.push({ label, reason: '涉及并发/状态机/架构等复杂主题' });
+    // good first issue：涉及复杂主题或新增能力就剔除
+    if (/good.?first/.test(low) && (isComplex || isNewCapability)) {
+      dropped.push({
+        label,
+        reason: isComplex ? '涉及并发/状态机/架构等复杂主题' : '涉及新增能力/架构扩展',
+      });
       continue;
     }
 

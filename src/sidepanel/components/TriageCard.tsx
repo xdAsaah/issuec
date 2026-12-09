@@ -300,6 +300,13 @@ export default function TriageCardView({
         <div className="row">
           <span className="badge">{TYPE_LABEL[card.type.value]}</span>
           <span className="row" style={{ gap: 6 }}>
+            {/* 已关闭 / 进行中标记（ADR-037 / ADR-038）：不标的话用户会以为还要自己处理 */}
+            {card.issueState === 'closed' && <span className="badge badge-low">已关闭</span>}
+            {card.issueState !== 'closed' && card.inProgress && (
+              <span className="badge badge-low" title={card.inProgressReason}>
+                进行中
+              </span>
+            )}
             {card.verdict && (
               <span className={`badge ${SEVERITY_CLASS[card.verdict.severity]}`}>
                 严重度 {SEVERITY_LABEL[card.verdict.severity]}
@@ -308,6 +315,18 @@ export default function TriageCardView({
             <span className="muted">置信度 {Math.round(card.type.confidence * 100)}%</span>
           </span>
         </div>
+        {/* 已关闭 / 进行中说明（ADR-037 / ADR-038）：
+            明确告诉用户不用动手，而不是让他自己从标题判断 */}
+        {card.issueState === 'closed' && (
+          <div className="muted" style={{ fontSize: 12, marginTop: 6 }}>
+            这条 issue 已关闭，以下是历史分析记录，不需要再处理。
+          </div>
+        )}
+        {card.issueState !== 'closed' && card.inProgress && (
+          <div className="muted" style={{ fontSize: 12, marginTop: 6 }}>
+            {card.inProgressReason || '已有人在处理'}，不必重复劳动。
+          </div>
+        )}
         {/* 一句话结论（ADR-034）：放在最上方，用户不必滚到报告区才知道「是什么事」 */}
         {card.verdict?.oneLiner && (
           <div className="report-summary" style={{ marginTop: 8 }}>
@@ -357,8 +376,12 @@ export default function TriageCardView({
         />
       )}
 
-      {/* 复制任务卡：放在报告之后，用户读完「是什么问题」立刻就能「拿去开工」 */}
-      {!card.isSpam && <CopyTaskButton card={card} />}
+      {/* 复制任务卡：放在报告之后，用户读完「是什么问题」立刻就能「拿去开工」。
+          已关闭 / 进行中的不给（ADR-037 / ADR-038）：让用户去修一个已修好、
+          或别人正在修的问题，只会造成重复劳动。 */}
+      {!card.isSpam && card.issueState !== 'closed' && !card.inProgress && (
+        <CopyTaskButton card={card} />
+      )}
 
       {card.report ? (
         <details className="card collapsed-section">

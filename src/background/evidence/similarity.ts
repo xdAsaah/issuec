@@ -58,6 +58,39 @@ export function extractPaths(text: string): string[] {
   return [...out];
 }
 
+/**
+ * 作者是否已给出解决方案 / 变通办法（ADR-036）。
+ *
+ * 只提取「有没有、在哪一段」，不判断类型——类型仍由模型决定（ADR-028）。
+ *
+ * 关键区分「已给方案」和「已自行解决」：
+ * - 已给方案（#463 前半）：作者提出「可以加 ANALYZE」→ 问题仍在，仍应按问题判
+ * - 已自行解决（#463 结尾）：「我们的插件也已经改成…不再依赖执行计划」
+ *   → 问题对作者已消失，剩下的是「要不要做这个改进」，属 feature/讨论
+ *
+ * 为什么需要这个信号：实测 #463 正文里两种表述都有，只看「建议」会误判方向。
+ * 把「已自行解决」单独标出来，模型才能判断问题是否还存在。
+ */
+export function extractProposedSolution(text: string): {
+  found: boolean;
+  excerpt: string;
+  /** 作者是否已自行绕过/解决（问题对作者不再存在） */
+  alreadyResolved: boolean;
+} {
+  // 常见「我建议 / 已尝试 / workaround」表述，中英文
+  const re =
+    /(建议|希望|可以(?:改|用|试)|应该(?:改|用)|改成|改为|新增|增加一个|已尝试|已经改|变通|临时方案|绕过|workaround|suggest(?:ed)?|propose[sd]?|should be|would be better|fix(?:ed)? by|already (?:changed|worked around))/i;
+  const m = re.exec(text);
+  if (!m) return { found: false, excerpt: '', alreadyResolved: false };
+  const start = Math.max(0, (m.index ?? 0) - 40);
+  const excerpt = text.slice(start, Math.min(text.length, (m.index ?? 0) + 160)).replace(/\s+/g, ' ');
+
+  // 「我们已经改成 / 已自行绕过 / 本地打了补丁」这类表述 = 问题对作者已不存在
+  const resolvedRe =
+    /(我们(?:这边|的插件)?(?:也)?已经(?:改成|改用|绕过|修复|解决)|已自行(?:绕过|解决|修复)|本地(?:已经)?(?:改|打补丁|绕过)|we(?:'ve| have) (?:already )?(?:changed|worked around|fixed|patched))/i;
+  return { found: true, excerpt, alreadyResolved: resolvedRe.test(text) };
+}
+
 export type WeightedDoc = Map<string, number>;
 
 export interface DocInput {

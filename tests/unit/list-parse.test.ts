@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 import { describe, expect, it } from 'vitest';
 
-import { parseIssueList, parseRepoFromUrl } from '../../src/content/list';
+import { listStateFromUrl, parseIssueList, parseRepoFromUrl } from '../../src/content/list';
 
 function docFrom(html: string): Document {
   return new DOMParser().parseFromString(html, 'text/html');
@@ -127,5 +127,37 @@ describe('parseIssueList', () => {
     // 若未来 GitHub 回滚结构仍能工作。
     const html = `<div data-testid="issue-row"><a href="/o/r/issues/9">X</a></div>`;
     expect(parseIssueList(docFrom(html), 'o', 'r')).toHaveLength(1);
+  });
+});
+
+/**
+ * 已关闭列表页识别（ADR-037）。
+ *
+ * 场景：用户点「Closed」翻历史 issue，整页都是已解决的。
+ * 不识别的话，预取会对 30 条各跑一次模型（单条 4–20s），纯属浪费。
+ */
+describe('listStateFromUrl', () => {
+  it('识别 is:closed', () => {
+    expect(listStateFromUrl('https://github.com/o/r/issues?q=is%3Aissue+is%3Aclosed')).toBe('closed');
+  });
+
+  it('识别未编码的 is:closed', () => {
+    expect(listStateFromUrl('https://github.com/o/r/issues?q=is:issue+is:closed')).toBe('closed');
+  });
+
+  it('识别 is:open', () => {
+    expect(listStateFromUrl('https://github.com/o/r/issues?q=is%3Aissue+is%3Aopen')).toBe('open');
+  });
+
+  it('默认列表页（无状态筛选）返回 null，按 open 处理', () => {
+    expect(listStateFromUrl('https://github.com/o/r/issues')).toBeNull();
+  });
+
+  it('只按关键词筛（无 is:closed）返回 null', () => {
+    expect(listStateFromUrl('https://github.com/o/r/issues?q=crashes')).toBeNull();
+  });
+
+  it('非法 URL 返回 null 而不抛错', () => {
+    expect(listStateFromUrl('not-a-url')).toBeNull();
   });
 });

@@ -48,7 +48,7 @@ export async function getCachedCard(
   );
   if (!record) return null;
 
-  const expired = now - record.cachedAt > CACHE.TTL_MS;
+  const expired = now - record.cachedAt > ttlFor(record.card);
   const staleVersion = record.promptVersion !== PROMPT_VERSION;
   const staleModel = record.modelKey !== modelKeyOf(model);
   if (expired || staleVersion || staleModel) {
@@ -58,6 +58,19 @@ export async function getCachedCard(
 
   await touch(storageKey, now);
   return record.card;
+}
+
+/**
+ * 已关闭 issue 的缓存不过期（ADR-037）。
+ *
+ * TTL 存在的意义是「issue 会被处理，结论会变」。已关闭的 issue 内容已冻结，
+ * 结论不会再变——给它 24h 过期只会让用户每次打开都重跑一次模型（实测 4–20s）。
+ *
+ * 仍受 promptVersion / modelKey 约束：换提示词或换模型时结论可能不同，
+ * 那部分失效逻辑与 TTL 无关，保持原样。
+ */
+function ttlFor(card: TriageCard): number {
+  return card.issueState === 'closed' ? Number.POSITIVE_INFINITY : CACHE.TTL_MS;
 }
 
 export async function setCachedCard(

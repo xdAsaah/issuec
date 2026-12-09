@@ -108,3 +108,32 @@ export function parseRepoFromUrl(url: string): { owner: string; repo: string } |
   if (!owner || !repo) return null;
   return { owner, repo };
 }
+
+/**
+ * 当前列表页是否只显示已关闭的 issue（ADR-037）。
+ *
+ * 场景：用户点 GitHub 的「Closed」筛选翻历史 issue。
+ * 此时整页都是已关闭的，而插件会照常对每条跑一次模型——
+ * 30 条就是 30 次白跑（实测单条 4–20s）。
+ *
+ * 只做 URL 判断，不猜 DOM：GitHub 的列表行 DOM 里没有稳定的状态标记，
+ * 而 URL 的 `is:closed` / `is:open` 是可靠且长期稳定的。
+ *
+ * 判断不出时返回 null（未知），调用方按「不跳过」处理——
+ * 宁可多跑一次，也不要漏掉真正的待办。
+ */
+export function listStateFromUrl(url: string): 'open' | 'closed' | null {
+  let params: URLSearchParams;
+  try {
+    params = new URL(url).searchParams;
+  } catch {
+    return null;
+  }
+  const q = params.get('q') ?? '';
+  // GitHub 用 `is:closed` / `is%3Aclosed` 两种写法
+  const hasClosed = /(?:^|[\s+])is:closed(?:$|[\s+])/i.test(q) || /is%3Aclosed/i.test(url);
+  const hasOpen = /(?:^|[\s+])is:open(?:$|[\s+])/i.test(q) || /is%3Aopen/i.test(url);
+  if (hasClosed && !hasOpen) return 'closed';
+  if (hasOpen && !hasClosed) return 'open';
+  return null;
+}

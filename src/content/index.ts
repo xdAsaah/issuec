@@ -4,9 +4,10 @@
 // 解析逻辑在 parse.ts / list.ts（纯函数，可单测），此处只负责副作用。
 import type { Request, Response } from '@shared/messages';
 import { safeParseResponse } from '@shared/messages';
+import { PROMPT_VERSION } from '@shared/constants';
 import { issueKeyToString, type CurrentIssue, type IssueKey, type Settings, type TriageCard } from '@shared/types';
 
-import { parseIssueList, parseRepoFromUrl } from './list';
+import { listStateFromUrl, parseIssueList, parseRepoFromUrl } from './list';
 import { parseIssueFromUrl, readIssueTitle } from './parse';
 import {
   clearListSummary,
@@ -20,8 +21,38 @@ import {
   type SummaryInput,
 } from './signals';
 
-// ---------- 详情页 ----------
+/**
+ * 生成一张「已关闭」占位卡片（ADR-037）。
+ *
+ * 纯本地构造，不调模型——用户翻的是历史 issue，这一页没有任何待办。
+ * 只为让摘要条能显示「本页 issue 均已关闭，无需处理」，
+ * 而不是什么都不显示、让用户以为插件坏了。
+ */
+function emptyClosedCard(key: IssueKey, title: string): TriageCard {
+  return {
+    key,
+    issueTitle: title,
+    type: { value: 'other', confidence: 0, rationale: '' },
+    quality: { gaps: [] },
+    duplicates: [],
+    owners: [],
+    actions: [],
+    evidence: [],
+    isSpam: false,
+    spamReason: '',
+    report: null,
+    verdict: null,
+    detailLevel: 'light',
+    issueState: 'closed',
+    inProgress: false,
+    inProgressReason: '',
+    model: { provider: 'ollama', name: '' },
+    generatedAt: Date.now(),
+    promptVersion: PROMPT_VERSION,
+  };
+}
 
+// ---------- 详情页 ----------
 function buildCurrentIssue(): CurrentIssue | null {
   const key = parseIssueFromUrl(location.href);
   if (!key) return null;
@@ -172,6 +203,27 @@ async function scanList(): Promise<void> {
   if (!settings.model) return;
 
   lastScanMode = settings.signalMode;
+
+  /**
+   * 用户正在翻「已关闭」列表（ADR-037）：不跑模型。
+   *
+   * 这一页全是已解决的问题，跑完也只会得到一堆「已关闭，无需处理」。
+   * 30 条就是 30 次模型调用（实测单条 4–20s），纯属浪费。
+   * 仍显示一行摘要说明原因，而不是让用户以为插件坏了。
+   */
+  if (listStateFromUrl(location.href) === 'closed') {
+    renderListSummary(
+      document,
+      rows.map((r) => ({
+        key: r.key,
+        title: r.title,
+        card: {
+          ...emptyClosedCard(r.key, r.title),
+        },
+      }))
+    );
+    return;
+  }
 
   const res = await sendRequest({
     type: 'LIST_SIGNALS',

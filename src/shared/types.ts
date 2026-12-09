@@ -292,6 +292,33 @@ export const TriageCardSchema = z.object({
    * 缓存据此判断「命中后是否要升级」，而不是把轻量卡片当完整结果直接用。
    */
   detailLevel: z.enum(['light', 'full']).default('full'),
+  /**
+   * issue 的当前状态（ADR-037）。
+   *
+   * 为什么必须有：实测抓取的 95 条真实 issue **全部是 closed**，
+   * 而插件此前完全不看状态，照样给出「下一步：修复 xxx」「建议动作：加 bug 标签」。
+   * 对已关闭的 issue，这些待办毫无意义——用户照着做就是白干。
+   *
+   * 默认 'unknown' 保证旧缓存可反序列化；未知时不臆断，按 open 处理。
+   */
+  issueState: z.enum(['open', 'closed', 'unknown']).default('unknown'),
+  /**
+   * 是否「已有人在处理」（ADR-038）。
+   *
+   * 与 issueState 正交：状态仍是 open，但已经有人接手了。
+   * 判定依据（本地事实，非模型推断）：
+   * - 已有 assignee（被指派了）
+   * - 已有关联的 open PR（有人正在修）
+   *
+   * 为什么要单独一个字段：`bundle.assignees` 和 `bundle.linkedPrs` 从 M1 就解析了，
+   * 但只用于「负责人候选」——插件照样给一条已在修的 issue 生成「下一步：修复 xxx」。
+   * 用户看到后可能重复劳动，和已关闭 issue 派活是同一类浪费。
+   *
+   * 默认 false 保证旧缓存可反序列化。
+   */
+  inProgress: z.boolean().default(false),
+  /** 为什么判定为进行中，供 UI 解释；非进行中为空串 */
+  inProgressReason: z.string().default(''),
   model: z.object({
     provider: ModelProviderSchema,
     name: z.string(),

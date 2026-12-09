@@ -53,6 +53,29 @@ describe('缓存命中与失效', () => {
     expect(await getCachedCard(KEY, MODEL, now + CACHE.TTL_MS + 1)).toBeNull();
   });
 
+  /**
+   * ADR-037：已关闭 issue 的结论不会再变，不该按 24h 过期。
+   * 实测每次打开要重跑模型 4–20s，纯属浪费。
+   */
+  it('已关闭的 issue 缓存不过期', async () => {
+    const now = Date.now();
+    await setCachedCard(KEY, MODEL, card({ issueState: 'closed' }), now);
+    // 远超 TTL 仍应命中
+    expect(await getCachedCard(KEY, MODEL, now + CACHE.TTL_MS * 100)).not.toBeNull();
+  });
+
+  it('已关闭的缓存仍受换模型约束', async () => {
+    await setCachedCard(KEY, MODEL, card({ issueState: 'closed' }));
+    const other: ModelConfig = { ...MODEL, model: 'llama3:8b' };
+    expect(await getCachedCard(KEY, other)).toBeNull();
+  });
+
+  it('开放的 issue 仍按 TTL 过期（对照）', async () => {
+    const now = Date.now();
+    await setCachedCard(KEY, MODEL, card({ issueState: 'open' }), now);
+    expect(await getCachedCard(KEY, MODEL, now + CACHE.TTL_MS + 1)).toBeNull();
+  });
+
   it('换模型后失效（旧结论不可复用）', async () => {
     await setCachedCard(KEY, MODEL, card());
     const other: ModelConfig = { ...MODEL, model: 'llama3:8b' };
