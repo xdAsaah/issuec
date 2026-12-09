@@ -1,0 +1,155 @@
+// 任务卡片生成（ADR-031）。
+//
+// 目标：让使用者把一段现成的任务描述复制到智能体（Claude Code / Cursor / Copilot）
+// 里就能直接开工，不用自己重新组织上下文。
+//
+// 关键决策：**纯本地拼装，不调用模型**。理由：
+// 1. 报告里的根因、位置、下一步都已经过校验（ADR-027 三闸），可直接复用；
+// 2. 再调一次模型只会引入新的编造风险，且要多等几秒；
+// 3. 拼装是确定性的，同样的 issue 永远得到同样的任务卡，便于复现与比对。
+//
+// 内容组织原则：智能体需要的是「问题是什么 + 在哪 + 做什么 + 怎么算做完」，
+// 而不是 issue 的完整原文——原文太长反而稀释重点。
+import type { TriageCard } from './types';
+
+const SEVERITY_TEXT: Record<string, string> = {
+  critical: '严重',
+  high: '高',
+  medium: '中',
+  low: '低',
+};
+
+const TYPE_TEXT: Record<string, string> = {
+  bug: '缺陷',
+  feature: '功能请求',
+  question: '提问',
+  docs: '文档',
+  security: '安全问题',
+  other: '其他',
+};
+
+/** 正文中可直接引用的原文片段（用于让智能体看到第一手描述） */
+function pickBodyExcerpt(body: string, limit = 800): string {
+  const trimmed = body.trim();
+  if (!trimmed) return '';
+  if (trimmed.length <= limit) return trimmed;
+  // 取前 limit 字，尽量在换行处截断，避免切断句子
+  const slice = trimmed.slice(0, limit);
+  const lastBreak = Math.max(slice.lastIndexOf('\n'), slice.lastIndexOf('。'));
+  return lastBreak > limit * 0.6 ? slice.slice(0, lastBreak) : slice;
+}
+
+export interface TaskCardInput {
+  card: TriageCard;
+  /** issue 正文，用于附上第一手描述 */
+  body?: string;
+}
+
+/**
+ * 生成可直接复制给智能体的任务描述（Markdown）。
+ *
+ * 只包含智能体真正需要的东西：
+ * - 明确的目标（修什么）
+ * - 已核实的代码位置（不用它自己找）
+ * - 具体要求（来自报告的下一步）
+ * - 验收标准（怎么算做完）
+ *
+ * 不包含：issue 的全部评论、标签建议、负责人建议——那些是维护者的事，
+ * 不是执行任务的智能体需要关心的。
+ */
+export function buildTaskPrompt({ card, body }: TaskCardInput): string {
+  const { owner, repo, number } = card.key;
+  const report = card.report;
+  const verdict = card.verdict;
+  const lines: string[] = [];
+
+  lines.push(`请处理 GitHub issue ${owner}/${repo}#${number}`);
+  lines.push('');
+  lines.push(`## 问题`);
+  lines.push(card.issueTitle);
+  lines.push('');
+
+  // 摘要：报告优先，其次一句话结论（ADR-034）
+  const summary = report?.summary || verdict?.oneLiner || '';
+  if (summary) {
+    lines.push(`## 摘要`);
+    lines.push(summary);
+    lines.push('');
+  }
+
+  if (card.type.value) {
+    const typeName = TYPE_TEXT[card.type.value] ?? card.type.value;
+    const sev = report?.severity ?? verdict?.severity;
+    const sevText = sev ? ` · 严重度 ${SEVERITY_TEXT[sev] ?? sev}` : '';
+    lines.push(`## 类型`);
+    lines.push(`${typeName}${sevText}`);
+    if (card.type.rationale) lines.push(`判定理由：${card.type.rationale}`);
+    lines.push('');
+  }
+
+  if (report?.rootCause) {
+    lines.push(`## 推断根因`);
+    lines.push(report.rootCause);
+    lines.push('');
+  }
+
+  if (report?.locations.length) {
+    lines.push(`## 涉及位置（已核实）`);
+    for (const loc of report.locations) {
+      const at = loc.line !== null ? `${loc.path}:${loc.line}` : loc.path;
+      lines.push(`- \`${at}\``);
+      if (loc.code) lines.push(`  \`\`\``);
+      if (loc.code) lines.push(`  ${loc.code}`);
+      if (loc.code) lines.push(`  \`\`\``);
+    }
+    lines.push('');
+  }
+
+  if (report?.nextSteps.length) {
+    lines.push(`## 要求`);
+    report.nextSteps.forEach((s, i) => lines.push(`${i + 1}. ${s}`));
+    lines.push('');
+  }
+
+  // 验收标准：给智能体一个明确的完成信号，避免它改一半就停
+  lines.push(`## 验收标准`);
+  if (card.type.value === 'bug') {
+    lines.push('- 按上面的复现路径验证，问题不再出现');
+    lines.push('- 现有测试全部通过；若该问题无测试覆盖，补一个能复现的测试');
+  } else if (card.type.value === 'feature') {
+    lines.push('- 新功能按上述要求可用，且不影响既有行为');
+    lines.push('- 补充对应的测试与文档');
+  } else {
+    lines.push('- 按上述要求完成，不破坏既有功能');
+  }
+  lines.push('- 改动范围尽量局限在上述位置，不要顺手重构无关代码');
+  lines.push('');
+
+  if (body) {
+    const excerpt = pickBodyExcerpt(body);
+    if (excerpt) {
+      lines.push(`## 原始描述（节选）`);
+      lines.push('```');
+      lines.push(excerpt);
+      lines.push('```');
+      lines.push('');
+    }
+  }
+
+  lines.push(`---`);
+  lines.push(`来源：https://github.com/${owner}/${repo}/issues/${number}`);
+
+  return lines.join('\n');
+}
+
+/**
+ * 一句话结论：让使用者在列表或卡片顶部 3 秒内判断「要不要管」。
+ *
+ * 优先用报告摘要；没有报告时退化为标题 + 类型。
+ */
+export function buildOneLiner(card: TriageCard): string {
+  if (card.isSpam) return '疑似推广内容，可忽略';
+  if (card.verdict?.oneLiner) return card.verdict.oneLiner;
+  if (card.report?.summary) return card.report.summary;
+  return `${TYPE_TEXT[card.type.value] ?? card.type.value}：${card.issueTitle}`;
+}

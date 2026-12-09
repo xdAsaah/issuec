@@ -4,11 +4,21 @@
 // 解析逻辑在 parse.ts / list.ts（纯函数，可单测），此处只负责副作用。
 import type { Request, Response } from '@shared/messages';
 import { safeParseResponse } from '@shared/messages';
-import { issueKeyToString, type CurrentIssue, type IssueKey, type Settings } from '@shared/types';
+import { issueKeyToString, type CurrentIssue, type IssueKey, type Settings, type TriageCard } from '@shared/types';
 
 import { parseIssueList, parseRepoFromUrl } from './list';
 import { parseIssueFromUrl, readIssueTitle } from './parse';
-import { clearSignals, finalizeBusy, renderBusy, renderPending, renderSignal, resetPending } from './signals';
+import {
+  clearListSummary,
+  clearSignals,
+  finalizeBusy,
+  renderBusy,
+  renderListSummary,
+  renderPending,
+  renderSignal,
+  resetPending,
+  type SummaryInput,
+} from './signals';
 
 // ---------- 详情页 ----------
 
@@ -40,6 +50,13 @@ interface RowRef {
 
 /** 本页 issue 的 key → 行元素，结果回传时据此定位 */
 const rowByKey = new Map<string, RowRef>();
+/**
+ * 本页已出结果的卡片（ADR-034），供顶部摘要条聚合。
+ *
+ * 单独存一份而非从 DOM 反读：摘要条需要 severity / oneLiner，
+ * 这些只存在于卡片数据里，DOM 上只有渲染后的文字。
+ */
+const cardByKey = new Map<string, { key: IssueKey; title: string; card: TriageCard }>();
 /** 上一次请求的 key 签名，避免 DOM 抖动导致重复请求 */
 let lastSignature = '';
 /** 最近一次扫描使用的模式，决定批量结束后如何收尾 */
@@ -96,10 +113,22 @@ async function analyzeOne(key: IssueKey): Promise<void> {
 
   if (res?.type === 'TRIAGE_RESULT') {
     renderSignal(row, res.card, () => hideSignal(key));
+    // 补进摘要条：详情页分诊拿到的完整卡片同样参与本页统计（ADR-034）
+    const id = issueKeyToString(key);
+    cardByKey.set(id, { key, title: res.card.issueTitle, card: res.card });
+    refreshSummary();
   } else {
     // 失败时把「分析中」复位，否则用户会以为还在跑
     resetPending(row, () => void analyzeOne(key));
   }
+}
+
+/** 用已出结果的卡片重绘顶部摘要条（ADR-034） */
+function refreshSummary(): void {
+  const items: SummaryInput[] = [...cardByKey.values()].filter(
+    (c) => !hiddenKeys.has(issueKeyToString(c.key))
+  );
+  renderListSummary(document, items);
 }
 
 async function scanList(): Promise<void> {
@@ -110,7 +139,9 @@ async function scanList(): Promise<void> {
   if (!repo) {
     if (rowByKey.size > 0) {
       clearSignals(document);
+      clearListSummary(document);
       rowByKey.clear();
+      cardByKey.clear();
       lastSignature = '';
     }
     return;
@@ -128,6 +159,10 @@ async function scanList(): Promise<void> {
   const signature = rows.map((r) => r.key.number).join(',');
   if (signature === lastSignature) return;
   lastSignature = signature;
+
+  // 换页 / 换仓库：旧摘要条不再对应本页内容
+  cardByKey.clear();
+  clearListSummary(document);
 
   const settingsRes = await sendRequest({ type: 'GET_SETTINGS' });
   if (settingsRes?.type !== 'SETTINGS') return;
@@ -242,6 +277,13 @@ chrome.runtime.onMessage.addListener((message, _sender, sendResponse) => {
     if (hiddenKeys.has(id)) return false;
     const row = rowByKey.get(id)?.element;
     if (row?.isConnected) renderSignal(row, message.card, () => hideSignal(message.key));
+    // 无论行是否还在（可能被 GitHub 重绘），都计入摘要条（ADR-034）
+    cardByKey.set(id, {
+      key: message.key,
+      title: message.card.issueTitle,
+      card: message.card,
+    });
+    refreshSummary();
     return false;
   }
 

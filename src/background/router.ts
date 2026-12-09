@@ -96,32 +96,36 @@ async function handleTriage(req: Extract<Request, { type: 'TRIAGE_ISSUE' }>): Pr
 
   const model = settings.model;
 
-  // 缓存优先：命中直接返回，省掉 GraphQL 与模型调用（ADR-015）
+  // 列表页也要能看到已有结果：命中的轻量或完整卡片都可直接展示（ADR-034）
   if (!req.force) {
     const cached = await getCachedCard(req.key, model);
-    if (cached) return { type: 'TRIAGE_RESULT', card: cached };
+    if (cached && cached.detailLevel === 'full') return { type: 'TRIAGE_RESULT', card: cached };
   }
 
-  return dedupeTriage(req.key, async () => {
-    await startJob(req.key);
-    try {
-      const card = await triageIssue(req.key, {
-        token: auth.token,
-        model,
-        onStage: (stage) => {
-          broadcast({ type: 'TRIAGE_PROGRESS', stage });
-          // 阶段落盘，SW 被杀后 UI 仍能看到进度停在哪一步
-          void updateJobStage(req.key, stage);
-        },
-      });
-      await setCachedCard(req.key, model, card);
-      await finishJob(req.key);
-      return card;
-    } catch (e) {
-      await failJob(req.key, toErrorPayload(e, req.key).code);
-      throw e;
-    }
-  }).then(
+  return dedupeTriage(
+    req.key,
+    async () => {
+      await startJob(req.key);
+      try {
+        const card = await triageIssue(req.key, {
+          token: auth.token,
+          model,
+          onStage: (stage) => {
+            broadcast({ type: 'TRIAGE_PROGRESS', stage });
+            // 阶段落盘，SW 被杀后 UI 仍能看到进度停在哪一步
+            void updateJobStage(req.key, stage);
+          },
+        });
+        await setCachedCard(req.key, model, card);
+        await finishJob(req.key);
+        return card;
+      } catch (e) {
+        await failJob(req.key, toErrorPayload(e, req.key).code);
+        throw e;
+      }
+    },
+    'full'
+  ).then(
     (card): Response => ({ type: 'TRIAGE_RESULT', card }),
     (e: unknown): Response => ({ type: 'ERROR', error: toErrorPayload(e, req.key) })
   );
@@ -201,11 +205,17 @@ async function runPrefetch(
       const key = keys[cursor++];
       if (!key) break;
       try {
-        const card = await dedupeTriage(key, async () => {
-          const result = await triageIssue(key, { token, model });
-          await setCachedCard(key, model, result);
-          return result;
-        });
+        // 列表页跑轻量分诊（ADR-034）：只出类型/严重度/一句话，
+        // 跳过报告与取码。否则 30 条要跑一分钟，列表页根本等不起。
+        const card = await dedupeTriage(
+          key,
+          async () => {
+            const result = await triageIssue(key, { token, model, light: true });
+            await setCachedCard(key, model, result);
+            return result;
+          },
+          'light'
+        );
         pushToTab(tabId, { type: 'SIGNAL_RESULT', key, card });
       } catch {
         // 单条失败不影响整批，静默跳过——列表页不该因为一条 issue 报错而中断

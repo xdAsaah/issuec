@@ -79,6 +79,69 @@ export function milestoneCandidates(bundle: IssueBundle): ActionCandidate[] {
 }
 
 /**
+ * 标签合理性校验（ADR-030）。
+ *
+ * 存在的理由：提示词里写「不满足条件就不要给」，实测模型仍会凑数——
+ * 95 条里 67 条给满 3 个标签，needs-repro 给了 43 条（45%），
+ * 其中多数正文已有完整复现步骤；good first issue 给了 34 条，
+ * 全是并发、状态机、协议设计这类复杂问题。**提示词约束不住，必须代码兜底。**
+ *
+ * 只做「有明确反证就剔除」这一件事，不做正面判断：
+ * 无法证明该给，也无法证明不该给时，保留模型的判断。
+ */
+export function filterImplausibleLabels(
+  labels: string[],
+  text: string
+): { kept: string[]; dropped: { label: string; reason: string }[] } {
+  const kept: string[] = [];
+  const dropped: { label: string; reason: string }[] = [];
+
+  // 正文是否已有可复现信息
+  const hasReproSteps = /复现步骤|复现方式|重现步骤|steps to reproduce|how to reproduce|to reproduce/i.test(text);
+  const hasEnvInfo = /环境|environment|Windows|macOS|Linux|Node\.?js?\s*v?\d|版本|version|commit|提交/i.test(text);
+  // 是否属于「复杂问题」——这类不该标 good first issue
+  const isComplex = /并发|竞态|race|死锁|状态机|协议|protocol|架构|性能|优化|事务|一致性|schema|迁移/i.test(text);
+
+  for (const label of labels) {
+    const low = label.toLowerCase();
+
+    // needs-repro：正文已有复现步骤就剔除
+    if (/needs.?repro/.test(low) && hasReproSteps) {
+      dropped.push({ label, reason: '正文已含复现步骤' });
+      continue;
+    }
+
+    // needs-info：正文已有环境/版本信息就剔除
+    if (/needs.?info/.test(low) && hasEnvInfo) {
+      dropped.push({ label, reason: '正文已含环境/版本信息' });
+      continue;
+    }
+
+    // good first issue：涉及复杂主题就剔除
+    if (/good.?first/.test(low) && isComplex) {
+      dropped.push({ label, reason: '涉及并发/状态机/架构等复杂主题' });
+      continue;
+    }
+
+    // 平台标签：正文完全没提到该平台就剔除
+    const platform = /^(windows|macos|linux|android|ios)$/i.exec(label);
+    if (platform) {
+      const p = (platform[1] ?? '').toLowerCase();
+      const alias =
+        p === 'windows' ? /windows|win32|win64/i : p === 'macos' ? /macos|mac os|darwin|osx/i : new RegExp(p, 'i');
+      if (!alias.test(text)) {
+        dropped.push({ label, reason: `正文未提到 ${label}` });
+        continue;
+      }
+    }
+
+    kept.push(label);
+  }
+
+  return { kept, dropped };
+}
+
+/**
  * 把候选转成契约里的 SuggestedAction，附带证据 id。
  * 无证据的动作在此被丢弃——与 sanitizeTriageCard 形成双重保障。
  */

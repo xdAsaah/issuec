@@ -62,7 +62,6 @@ ${issueBody.slice(0, 2000)}
 
 【分诊结论】
 - 类型：${card.type.value}
-- 质量分：${card.quality.score}
 ${gapsBlock}
 
 ${styleBlock}`;

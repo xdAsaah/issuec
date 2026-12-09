@@ -43,8 +43,40 @@ describe('FullJudgementSchema', () => {
     expect(FullJudgementSchema.safeParse({ ...valid, owners: ['a', 'b', 'c'] }).success).toBe(false);
   });
 
-  it('拒绝超过 3 个 label', () => {
-    expect(FullJudgementSchema.safeParse({ ...valid, labels: ['a', 'b', 'c', 'd'] }).success).toBe(false);
+  // ADR-034：上限从「拒绝整条」改为「截断」。
+  // 实测模型常给 4 个标签，原 .max(3) 会让这条 issue 完全没有结果。
+  it('超过 3 个 label 时截断而非拒绝', () => {
+    const parsed = FullJudgementSchema.parse({ ...valid, labels: ['a', 'b', 'c', 'd'] });
+    expect(parsed.labels).toEqual(['a', 'b', 'c']);
+  });
+
+  // ADR-034：模型用 {"number":0,"reason":"无重复"} 表达「没有重复」，不应整条作废
+  it('number 为 0 的重复占位项被丢弃而非拒绝', () => {
+    const parsed = FullJudgementSchema.parse({
+      ...valid,
+      duplicates: [
+        { number: 0, reason: '无重复' },
+        { number: 12, reason: '同一问题' },
+      ],
+    });
+    expect(parsed.duplicates).toEqual([{ number: 12, reason: '同一问题' }]);
+  });
+
+  it('接受新增的 severity / severityReason / oneLiner', () => {
+    const parsed = FullJudgementSchema.parse({
+      ...valid,
+      severity: 'high',
+      severityReason: '影响 5 处调用点',
+      oneLiner: '超时后旧执行可能与重试重叠',
+    });
+    expect(parsed.severity).toBe('high');
+    expect(parsed.oneLiner).toBe('超时后旧执行可能与重试重叠');
+  });
+
+  it('severity 缺省为 null（模型漏填时卡片仍可用）', () => {
+    const parsed = FullJudgementSchema.parse(valid);
+    expect(parsed.severity).toBeNull();
+    expect(parsed.oneLiner).toBe('');
   });
 
   it('缺省字段有安全默认值', () => {
@@ -58,6 +90,7 @@ describe('FullJudgementSchema', () => {
     expect(minimal.owners).toEqual([]);
     expect(minimal.labels).toEqual([]);
     expect(minimal.isLikelyAiGenerated).toBe(false);
+    expect(minimal.severity).toBeNull();
   });
 });
 

@@ -1,0 +1,139 @@
+// 任务卡片生成（ADR-031）。
+//
+// 目标：使用者点一下就把「问题 + 位置 + 要求 + 验收标准」复制给智能体。
+// 关键约束：纯本地拼装，不调用模型——数据都已校验过，拼装是确定性的。
+import { describe, expect, it } from 'vitest';
+
+import { buildOneLiner, buildTaskPrompt } from '../../src/shared/taskcard';
+import type { TriageCard } from '../../src/shared/types';
+
+function makeCard(over: Partial<TriageCard> = {}): TriageCard {
+  return {
+    key: { owner: 'acme', repo: 'widget', number: 42 },
+    issueTitle: 'UTF-16 截断切掉半个字符',
+    type: { value: 'bug', confidence: 0.9, rationale: '正文提到 isWellFormed() 为 false' },
+    quality: { gaps: [] },
+    duplicates: [],
+    owners: [],
+    actions: [],
+    evidence: [],
+    isSpam: false,
+    spamReason: '',
+    report: {
+      summary: '失败原因显示时因 UTF-16 切割导致半字符残留',
+      rootCause: 'tail() 用 slice 按 UTF-16 code unit 截断，未处理代理对边界',
+      locations: [
+        { raw: 'worker/agents.ts:92', path: 'worker/agents.ts', line: 92, inIssueText: true, code: 'const tail = s.slice(-300);' },
+        { raw: 'cli/status.ts:141', path: 'cli/status.ts', line: 141, inIssueText: true, code: null },
+      ],
+      severity: 'high',
+      severityReason: '5 处调用点共用该逻辑，所有失败日志都会乱码',
+      nextSteps: ['抽一个 safeTail() 统一处理代理对', '用 isWellFormed() 做回归断言'],
+    },
+    model: { provider: 'ollama', name: 'qwen2.5:7b' },
+    generatedAt: Date.now(),
+    promptVersion: 'v2',
+    ...over,
+  };
+}
+
+describe('buildTaskPrompt', () => {
+  it('包含来源仓库与编号', () => {
+    const t = buildTaskPrompt({ card: makeCard() });
+    expect(t).toContain('acme/widget#42');
+    expect(t).toContain('https://github.com/acme/widget/issues/42');
+  });
+
+  it('包含摘要、根因、位置、要求、验收标准五个部分', () => {
+    const t = buildTaskPrompt({ card: makeCard() });
+    expect(t).toContain('## 摘要');
+    expect(t).toContain('## 推断根因');
+    expect(t).toContain('## 涉及位置');
+    expect(t).toContain('## 要求');
+    expect(t).toContain('## 验收标准');
+  });
+
+  it('位置带行号与真实代码', () => {
+    const t = buildTaskPrompt({ card: makeCard() });
+    expect(t).toContain('worker/agents.ts:92');
+    expect(t).toContain('const tail = s.slice(-300);');
+  });
+
+  it('无行号的位置只给路径', () => {
+    const t = buildTaskPrompt({
+      card: makeCard({
+        report: { ...makeCard().report!, locations: [{ raw: 'a.ts', path: 'a.ts', line: null, inIssueText: true, code: null }] },
+      }),
+    });
+    expect(t).toContain('`a.ts`');
+    expect(t).not.toContain('a.ts:null');
+  });
+
+  it('bug 类型的验收标准要求补测试', () => {
+    const t = buildTaskPrompt({ card: makeCard() });
+    expect(t).toContain('补一个能复现的测试');
+  });
+
+  it('feature 类型的验收标准不同', () => {
+    const t = buildTaskPrompt({
+      card: makeCard({ type: { value: 'feature', confidence: 0.9, rationale: '' } }),
+    });
+    expect(t).toContain('新功能按上述要求可用');
+    expect(t).not.toContain('补一个能复现的测试');
+  });
+
+  it('附上原始描述节选', () => {
+    const t = buildTaskPrompt({ card: makeCard(), body: '复现步骤：1. 打开 2. 崩溃' });
+    expect(t).toContain('## 原始描述（节选）');
+    expect(t).toContain('复现步骤');
+  });
+
+  it('超长正文被截断', () => {
+    const t = buildTaskPrompt({ card: makeCard(), body: 'x'.repeat(3000) });
+    expect(t.length).toBeLessThan(3000);
+  });
+
+  it('无报告时仍能生成（退化到标题 + 类型）', () => {
+    const t = buildTaskPrompt({ card: makeCard({ report: null }) });
+    expect(t).toContain('UTF-16 截断切掉半个字符');
+    expect(t).toContain('## 验收标准');
+    expect(t).not.toContain('## 推断根因');
+  });
+
+  it('不含维护者专属信息（标签/负责人）', () => {
+    const t = buildTaskPrompt({
+      card: makeCard({
+        actions: [{ kind: 'label', value: 'bug', confidence: 0.9, evidenceIds: ['label'] }],
+        owners: [{ login: 'alice', evidenceIds: ['co'] }],
+      }),
+    });
+    // 智能体不需要知道维护者要打什么标签
+    expect(t).not.toContain('alice');
+  });
+
+  it('严重度写入类型段', () => {
+    const t = buildTaskPrompt({ card: makeCard() });
+    expect(t).toContain('严重度 高');
+  });
+
+  it('类型理由被带上', () => {
+    const t = buildTaskPrompt({ card: makeCard() });
+    expect(t).toContain('isWellFormed()');
+  });
+});
+
+describe('buildOneLiner', () => {
+  it('优先用报告摘要', () => {
+    expect(buildOneLiner(makeCard())).toContain('UTF-16 切割');
+  });
+
+  it('垃圾内容直接提示忽略', () => {
+    expect(buildOneLiner(makeCard({ isSpam: true }))).toContain('可忽略');
+  });
+
+  it('无报告时退化为类型 + 标题', () => {
+    const s = buildOneLiner(makeCard({ report: null }));
+    expect(s).toContain('缺陷');
+    expect(s).toContain('UTF-16');
+  });
+});

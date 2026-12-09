@@ -168,26 +168,27 @@ describe('hasExpectedActualSignal 占位符防护', () => {
 预期：标签被正确添加，5 分钟内可撤销。
 实际：待验证。`;
     const q = scoreQualityByRules(body);
-    expect(q.score).toBeLessThan(100);
+    // 质量分已删除（ADR-028），改为断言缺口检测
     expect(q.gaps.some((g) => g.field === '预期与实际')).toBe(true);
   });
 });
 
-describe('scoreQualityByRules 规则评分', () => {
-  it('信息完整的正文得 100', () => {
+describe('scoreQualityByRules 信息缺口检测（ADR-028 已删除分数）', () => {
+  it('信息完整的正文无缺口', () => {
     const body =
       '复现步骤：1. 打开应用 2. 点击按钮。环境：Node 22，Windows 11。预期：正常显示。实际：白屏。' +
       '这是一段足够长的描述文本用于通过长度检查，确保评分逻辑正确运行，' +
       '补充更多细节说明以便超过一百字的门槛，从而验证不触发长度扣分。';
     const q = scoreQualityByRules(body);
-    expect(q.score).toBe(100);
     expect(q.gaps).toHaveLength(0);
   });
 
-  it('正文过短扣 20 分', () => {
+  it('正文过短时缺三类信息', () => {
     const q = scoreQualityByRules('崩了');
-    expect(q.deductions.some((d) => d.points === 20)).toBe(true);
-    expect(q.score).toBeLessThan(100);
+    expect(q.gaps.length).toBeGreaterThan(0);
+    expect(q.gaps.map((g) => g.field)).toEqual(
+      expect.arrayContaining(['复现步骤', '环境信息', '预期与实际'])
+    );
   });
 
   it('缺少复现步骤记为 blocking 缺口', () => {
@@ -197,16 +198,16 @@ describe('scoreQualityByRules 规则评分', () => {
     expect(gap?.severity).toBe('blocking');
   });
 
-  it('分数下限为 0，不出现负数', () => {
+  it('空正文返回全部缺口，不抛错', () => {
     const q = scoreQualityByRules('');
-    expect(q.score).toBeGreaterThanOrEqual(0);
+    expect(q.gaps.length).toBeGreaterThan(0);
   });
 
-  it('每条扣分都带 reason', () => {
+  it('每个缺口都带可读描述', () => {
     const q = scoreQualityByRules('短');
-    for (const d of q.deductions) {
-      expect(d.reason.length).toBeGreaterThan(0);
-      expect(d.points).toBeGreaterThan(0);
+    for (const g of q.gaps) {
+      expect(g.description.length).toBeGreaterThan(0);
+      expect(g.field.length).toBeGreaterThan(0);
     }
   });
 });

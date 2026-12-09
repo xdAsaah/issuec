@@ -1,14 +1,7 @@
 // 规则层：在模型之前先跑，产出「先验」与「证据」（ADR-008 的顺序保证）。
 //
 // 纯函数，无网络、无存储，可完整单测。
-import { QUALITY_DEDUCTIONS, BODY_MIN_LENGTH } from '@shared/constants';
-import type {
-  Evidence,
-  GapItem,
-  IssueType,
-  Quality,
-  QualityDeduction,
-} from '@shared/types';
+import type { Evidence, GapItem, IssueType, Quality } from '@shared/types';
 
 import type { IssueBundle } from '../github/types';
 
@@ -235,28 +228,15 @@ const FIELD_PATTERNS: {
  * LLM 补充项（是否 AI 生成、有无复现逻辑）在 M1.2 接入。
  */
 export function scoreQualityByRules(body: string): Quality {
-  const deductions: QualityDeduction[] = [];
   const gaps: GapItem[] = [];
-  let score = 100;
 
-  if (body.trim().length < BODY_MIN_LENGTH) {
-    deductions.push({ reason: `正文不足 ${BODY_MIN_LENGTH} 字`, points: QUALITY_DEDUCTIONS.BODY_TOO_SHORT });
-    score -= QUALITY_DEDUCTIONS.BODY_TOO_SHORT;
-  }
-
+  // 只保留「缺什么信息」，不再算分（ADR-028）。
+  // 原 0–100 分实测 p50=100、p75=100，无区分度，已删除。
   for (const p of FIELD_PATTERNS) {
     if (!p.detect(body)) {
-      const points =
-        p.field === '复现步骤'
-          ? QUALITY_DEDUCTIONS.NO_REPRO_STEPS
-          : p.field === '环境信息'
-            ? QUALITY_DEDUCTIONS.NO_ENV_INFO
-            : QUALITY_DEDUCTIONS.NO_EXPECTED_ACTUAL;
-      deductions.push({ reason: `缺少${p.field}`, points });
       gaps.push({ field: p.field, description: `正文未提及${p.field}`, severity: p.severity });
-      score -= points;
     }
   }
 
-  return { score: Math.max(0, score), gaps, deductions };
+  return { gaps };
 }

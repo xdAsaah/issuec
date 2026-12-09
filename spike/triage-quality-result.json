@@ -1,0 +1,1585 @@
+[
+  {
+    "number": 463,
+    "title": "读 hub.db 的插件拿不到查询统计信息，JOIN 可能被选错顺序",
+    "priorType": "other",
+    "modelType": "",
+    "typeConfidence": 0,
+    "isSpam": false,
+    "labels": [],
+    "owners": [],
+    "realLabels": [],
+    "summary": "",
+    "ms": 4479,
+    "issues": [],
+    "failed": "模型输出两次均不符合结构要求"
+  },
+  {
+    "number": 448,
+    "title": "cli/mcp.ts:65 refuses an argument key the tool does not declare, and no test holds it",
+    "priorType": "other",
+    "modelType": "bug",
+    "typeConfidence": 0.9,
+    "isSpam": false,
+    "labels": [
+      "bug",
+      "needs-repro"
+    ],
+    "owners": [],
+    "realLabels": [],
+    "summary": "代码中存在未被测试覆盖的逻辑，导致客户端输入的未声明参数被错误拒绝，而实际客户端应能正常处理这些参数。",
+    "ms": 2046,
+    "issues": []
+  },
+  {
+    "number": 444,
+    "title": "Webhook 验签的秘密能从钥匙串或密钥库读取（密钥提供方插件）",
+    "priorType": "other",
+    "modelType": "",
+    "typeConfidence": 0,
+    "isSpam": false,
+    "labels": [],
+    "owners": [],
+    "realLabels": [],
+    "summary": "",
+    "ms": 3572,
+    "issues": [],
+    "failed": "模型输出两次均不符合结构要求"
+  },
+  {
+    "number": 428,
+    "title": "Your repo hit #1 on Upcurrent's rising AI list (badge if you want it)",
+    "priorType": "other",
+    "modelType": "other",
+    "typeConfidence": 0.2,
+    "isSpam": true,
+    "labels": [],
+    "owners": [],
+    "realLabels": [],
+    "summary": "此 issue 为推广内容，提及项目在 Upcurrent 上的排名提升，不符合功能报告、新功能请求等常见 issue 类型。",
+    "ms": 1800,
+    "issues": []
+  },
+  {
+    "number": 409,
+    "title": "交付插件的检查等待和查询间隔希望能在 ops/delivery.json 里设置",
+    "priorType": "feature",
+    "modelType": "feature",
+    "typeConfidence": 0.6,
+    "isSpam": false,
+    "labels": [
+      "enhancement"
+    ],
+    "owners": [],
+    "realLabels": [],
+    "summary": "标题提到希望在 ops/delivery.json 里设置参数，正文描述了希望改进的功能。",
+    "ms": 1614,
+    "issues": []
+  },
+  {
+    "number": 408,
+    "title": "Test harness: make the sim/ HMAC placeholder configurable",
+    "priorType": "other",
+    "modelType": "",
+    "typeConfidence": 0,
+    "isSpam": false,
+    "labels": [],
+    "owners": [],
+    "realLabels": [],
+    "summary": "",
+    "ms": 2812,
+    "issues": [],
+    "failed": "模型输出两次均不符合结构要求"
+  },
+  {
+    "number": 405,
+    "title": "kernel: a round marked `unknown` can't be stopped, is told it has already ended, and never ends",
+    "priorType": "other",
+    "modelType": "bug",
+    "typeConfidence": 0.9,
+    "isSpam": false,
+    "labels": [
+      "bug",
+      "needs-repro"
+    ],
+    "owners": [],
+    "realLabels": [],
+    "summary": "issue 描述了一个状态为 `unknown` 的任务无法被停止的问题，与功能异常一致。",
+    "ms": 1968,
+    "issues": []
+  },
+  {
+    "number": 400,
+    "title": "在 Agent 轮次里重启的中台随轮次结束被静默回收，装不了登录任务的机器会停摆到下次登录",
+    "priorType": "other",
+    "modelType": "bug",
+    "typeConfidence": 0.9,
+    "isSpam": false,
+    "labels": [
+      "bug",
+      "windows"
+    ],
+    "owners": [],
+    "realLabels": [],
+    "summary": "轮次结束时中台被静默回收，导致机器停摆。",
+    "ms": 2286,
+    "issues": []
+  },
+  {
+    "number": 398,
+    "title": "kernel: a stop nobody could confirm has its reason dropped, and `why` shows 已停止",
+    "priorType": "question",
+    "modelType": "bug",
+    "typeConfidence": 0.8,
+    "isSpam": false,
+    "labels": [
+      "bug",
+      "needs-repro"
+    ],
+    "owners": [],
+    "realLabels": [],
+    "summary": "issue 描述了在特定情况下，系统记录的停止原因丢失的问题，符合 bug 的定义。",
+    "ms": 2196,
+    "issues": []
+  },
+  {
+    "number": 394,
+    "title": "worker：超时后未确认进程组已停止，仍清除跟踪并允许重试",
+    "priorType": "other",
+    "modelType": "bug",
+    "typeConfidence": 0.9,
+    "isSpam": false,
+    "labels": [
+      "bug"
+    ],
+    "owners": [],
+    "realLabels": [],
+    "summary": "报告了具体的功能异常，描述了复现步骤和预期结果与实际结果的差异",
+    "ms": 2302,
+    "issues": [
+      "bug 仅 1 个标签",
+      "问题在 Windows 但无平台标签"
+    ]
+  },
+  {
+    "number": 390,
+    "title": "A usage limit whose reset has already passed is still recorded as a hold",
+    "priorType": "other",
+    "modelType": "bug",
+    "typeConfidence": 0.8,
+    "isSpam": false,
+    "labels": [
+      "bug"
+    ],
+    "owners": [],
+    "realLabels": [],
+    "summary": "代码中存在逻辑错误，导致已过期的用量限制仍然被记录为持有状态。",
+    "ms": 2510,
+    "issues": [
+      "bug 仅 1 个标签"
+    ]
+  },
+  {
+    "number": 386,
+    "title": "Windows：Codex 桌面端升级后，接单程序找不到 codex（PATH 仍指向已删的 bin 目录）",
+    "priorType": "other",
+    "modelType": "bug",
+    "typeConfidence": 0.9,
+    "isSpam": false,
+    "labels": [
+      "bug",
+      "windows"
+    ],
+    "owners": [],
+    "realLabels": [],
+    "summary": "升级后接单程序找不到 codex，导致规则执行失败，日志显示 PATH 仍指向已删的 bin 目录。",
+    "ms": 3037,
+    "issues": []
+  },
+  {
+    "number": 384,
+    "title": "status: a rule still shows as paused after its end time has passed, until the tick lifts it",
+    "priorType": "other",
+    "modelType": "bug",
+    "typeConfidence": 0.9,
+    "isSpam": false,
+    "labels": [
+      "bug"
+    ],
+    "owners": [],
+    "realLabels": [],
+    "summary": "status: a rule still shows as paused after its end time has passed, until the tick lifts it",
+    "ms": 2656,
+    "issues": [
+      "bug 仅 1 个标签"
+    ]
+  },
+  {
+    "number": 381,
+    "title": "历史攒多以后中台变慢、频繁 fetch failed：接单程序每圈全量读 worker/runs，runs <规则> 会翻完全部历史",
+    "priorType": "bug",
+    "modelType": "bug",
+    "typeConfidence": 0.6,
+    "isSpam": false,
+    "labels": [
+      "bug",
+      "macos"
+    ],
+    "owners": [],
+    "realLabels": [],
+    "summary": "标题提到 fetch failed，并且正文描述了具体的技术问题和报错情况",
+    "ms": 3211,
+    "issues": []
+  },
+  {
+    "number": 375,
+    "title": "The worker cuts its own failure text by UTF-16 unit, so a plugin error can hand the hub half a character",
+    "priorType": "bug",
+    "modelType": "bug",
+    "typeConfidence": 0.6,
+    "isSpam": false,
+    "labels": [
+      "bug",
+      "needs-repro"
+    ],
+    "owners": [],
+    "realLabels": [],
+    "summary": "标题提及 failure 且正文描述了 worker 在处理错误信息时截断了半个字符的问题",
+    "ms": 2087,
+    "issues": []
+  },
+  {
+    "number": 372,
+    "title": "The source-plugin template cuts its summary through a character when a note reaches 200 units",
+    "priorType": "other",
+    "modelType": "bug",
+    "typeConfidence": 0.8,
+    "isSpam": false,
+    "labels": [
+      "bug",
+      "needs-repro"
+    ],
+    "owners": [],
+    "realLabels": [],
+    "summary": "代码中存在截断字符导致不完整的问题，影响了事件摘要的完整性。",
+    "ms": 2380,
+    "issues": []
+  },
+  {
+    "number": 371,
+    "title": "规则可以拆成多个文件，并打上标签（tags），状态、轮次和卡片里带出来",
+    "priorType": "other",
+    "modelType": "",
+    "typeConfidence": 0,
+    "isSpam": false,
+    "labels": [],
+    "owners": [],
+    "realLabels": [],
+    "summary": "",
+    "ms": 5192,
+    "issues": [],
+    "failed": "模型输出两次均不符合结构要求"
+  },
+  {
+    "number": 370,
+    "title": "失败重试应区分永久／瞬时错误：不可重试的直接升级带推荐，而非统一盲重试到次数上限",
+    "priorType": "bug",
+    "modelType": "bug",
+    "typeConfidence": 0.6,
+    "isSpam": false,
+    "labels": [
+      "bug",
+      "enhancement"
+    ],
+    "owners": [],
+    "realLabels": [],
+    "summary": "标题提到失败重试的问题，且正文描述了具体的功能异常情况",
+    "ms": 3882,
+    "issues": []
+  },
+  {
+    "number": 364,
+    "title": "服务器用系统级 unit 时，再跑一遍 install.sh 会另装一个用户级服务并失败退出",
+    "priorType": "bug",
+    "modelType": "bug",
+    "typeConfidence": 0.6,
+    "isSpam": false,
+    "labels": [
+      "bug",
+      "macos"
+    ],
+    "owners": [],
+    "realLabels": [],
+    "summary": "标题提到失败，正文描述了安装脚本在特定环境下行为异常",
+    "ms": 3026,
+    "issues": []
+  },
+  {
+    "number": 363,
+    "title": "改 timezone 后，定时规则的下一次仍按旧时区触发",
+    "priorType": "other",
+    "modelType": "bug",
+    "typeConfidence": 0.9,
+    "isSpam": false,
+    "labels": [
+      "bug",
+      "macos"
+    ],
+    "owners": [],
+    "realLabels": [],
+    "summary": "定时规则在时区更改后未按新时区正确触发",
+    "ms": 3113,
+    "issues": []
+  },
+  {
+    "number": 362,
+    "title": "改规则的 group 后，在跑和排队的 run 按旧组计数，同一条规则会同时跑两轮",
+    "priorType": "other",
+    "modelType": "bug",
+    "typeConfidence": 0.9,
+    "isSpam": false,
+    "labels": [
+      "bug",
+      "macos"
+    ],
+    "owners": [],
+    "realLabels": [],
+    "summary": "规则更改后，同一规则在同一事项上同时运行了两轮，不符合预期只运行一轮的逻辑。",
+    "ms": 3020,
+    "issues": []
+  },
+  {
+    "number": 360,
+    "title": "The delivery failure summary keeps half a character when a reviewer's stderr is longer than 1000 units",
+    "priorType": "bug",
+    "modelType": "bug",
+    "typeConfidence": 0.6,
+    "isSpam": false,
+    "labels": [
+      "bug",
+      "needs-repro"
+    ],
+    "owners": [],
+    "realLabels": [],
+    "summary": "标题提及 failure 且正文描述了具体问题和复现步骤",
+    "ms": 2424,
+    "issues": []
+  },
+  {
+    "number": 356,
+    "title": "Claude Code 订阅额度用完后，中台仍把排队的轮次逐个派出，每轮约 2 秒失败",
+    "priorType": "bug",
+    "modelType": "bug",
+    "typeConfidence": 0.6,
+    "isSpam": false,
+    "labels": [
+      "bug"
+    ],
+    "owners": [],
+    "realLabels": [],
+    "summary": "标题提到订阅额度用完后中台仍派出轮次，与预期不符，且有具体现象描述。",
+    "ms": 2817,
+    "issues": [
+      "bug 仅 1 个标签"
+    ]
+  },
+  {
+    "number": 350,
+    "title": "A2 认领：Autoloop v1.9.3 候选构建与离线验证（保留本地领取补丁）",
+    "priorType": "other",
+    "modelType": "",
+    "typeConfidence": 0,
+    "isSpam": false,
+    "labels": [],
+    "owners": [],
+    "realLabels": [],
+    "summary": "",
+    "ms": 5570,
+    "issues": [],
+    "failed": "模型输出两次均不符合结构要求"
+  },
+  {
+    "number": 348,
+    "title": "The reason a run failed keeps half a character when the CLI printed more than 300 units",
+    "priorType": "bug",
+    "modelType": "bug",
+    "typeConfidence": 0.6,
+    "isSpam": false,
+    "labels": [
+      "bug",
+      "needs-repro"
+    ],
+    "owners": [],
+    "realLabels": [],
+    "summary": "标题提及失败原因被截断，且正文详细描述了失败现象和原因。",
+    "ms": 3072,
+    "issues": []
+  },
+  {
+    "number": 346,
+    "title": "后台启动时找不到只在 ~/.zshrc 里加进 PATH 的 claude",
+    "priorType": "other",
+    "modelType": "bug",
+    "typeConfidence": 0.9,
+    "isSpam": false,
+    "labels": [
+      "bug",
+      "macos"
+    ],
+    "owners": [],
+    "realLabels": [],
+    "summary": "程序在非交互式 shell 中无法正确查找 PATH 中的 claude",
+    "ms": 2523,
+    "issues": []
+  },
+  {
+    "number": 338,
+    "title": "An answer round still names the timer, not the source's event, when a check round asked the question",
+    "priorType": "question",
+    "modelType": "question",
+    "typeConfidence": 0.6,
+    "isSpam": false,
+    "labels": [
+      "question"
+    ],
+    "owners": [],
+    "realLabels": [],
+    "summary": "标题和正文询问了问题的原因及解决方案",
+    "ms": 2781,
+    "issues": []
+  },
+  {
+    "number": 335,
+    "title": "feishu channel: hub 重启后点击监听可静默失效数小时（平台 stale 连接拒连 + 冲突错误盲试无告警）",
+    "priorType": "bug",
+    "modelType": "bug",
+    "typeConfidence": 0.6,
+    "isSpam": false,
+    "labels": [
+      "bug",
+      "linux"
+    ],
+    "owners": [],
+    "realLabels": [],
+    "summary": "标题提到 hub 重启后点击监听失效，符合 bug 定义。",
+    "ms": 3067,
+    "issues": []
+  },
+  {
+    "number": 332,
+    "title": "A recheck round can't name the event its check was asked about",
+    "priorType": "other",
+    "modelType": "",
+    "typeConfidence": 0,
+    "isSpam": false,
+    "labels": [],
+    "owners": [],
+    "realLabels": [],
+    "summary": "",
+    "ms": 3996,
+    "issues": [],
+    "failed": "模型输出两次均不符合结构要求"
+  },
+  {
+    "number": 325,
+    "title": "resume 可以写轮数：一个会话接够 N 轮就开新的",
+    "priorType": "other",
+    "modelType": "",
+    "typeConfidence": 0,
+    "isSpam": false,
+    "labels": [],
+    "owners": [],
+    "realLabels": [],
+    "summary": "",
+    "ms": 4425,
+    "issues": [],
+    "failed": "模型输出两次均不符合结构要求"
+  },
+  {
+    "number": 324,
+    "title": "规则里给 Agent 写 allow：edit 档也能逐条放行要跑的命令",
+    "priorType": "other",
+    "modelType": "",
+    "typeConfidence": 0,
+    "isSpam": false,
+    "labels": [],
+    "owners": [],
+    "realLabels": [],
+    "summary": "",
+    "ms": 5081,
+    "issues": [],
+    "failed": "模型输出两次均不符合结构要求"
+  },
+  {
+    "number": 323,
+    "title": "功能建议：把活交给飞书群里的某个 bot（在话题里 @ 它，等它回复结论），作为一种 Agent",
+    "priorType": "feature",
+    "modelType": "feature",
+    "typeConfidence": 0.6,
+    "isSpam": false,
+    "labels": [
+      "enhancement"
+    ],
+    "owners": [],
+    "realLabels": [],
+    "summary": "标题明确提到功能建议",
+    "ms": 2206,
+    "issues": []
+  },
+  {
+    "number": 320,
+    "title": "事件多轮对话后，context.json中id被覆盖",
+    "priorType": "feature",
+    "modelType": "",
+    "typeConfidence": 0,
+    "isSpam": false,
+    "labels": [],
+    "owners": [],
+    "realLabels": [
+      "enhancement"
+    ],
+    "summary": "",
+    "ms": 3684,
+    "issues": [],
+    "failed": "模型输出两次均不符合结构要求"
+  },
+  {
+    "number": 318,
+    "title": "小建议：默认 askFirst 要不要加上「重启服务」？",
+    "priorType": "feature",
+    "modelType": "",
+    "typeConfidence": 0,
+    "isSpam": false,
+    "labels": [],
+    "owners": [],
+    "realLabels": [],
+    "summary": "",
+    "ms": 4554,
+    "issues": [],
+    "failed": "模型输出两次均不符合结构要求"
+  },
+  {
+    "number": 314,
+    "title": "看板功能会合并进来吗？",
+    "priorType": "feature",
+    "modelType": "feature",
+    "typeConfidence": 0.95,
+    "isSpam": false,
+    "labels": [
+      "enhancement"
+    ],
+    "owners": [],
+    "realLabels": [
+      "enhancement"
+    ],
+    "summary": "看板功能会合并进来吗，询问新功能",
+    "ms": 2174,
+    "issues": []
+  },
+  {
+    "number": 301,
+    "title": "Windows：操作本机 Agent-autoloop 期间 Codex 桌面界面持续闪烁",
+    "priorType": "other",
+    "modelType": "bug",
+    "typeConfidence": 0.9,
+    "isSpam": false,
+    "labels": [
+      "bug",
+      "windows"
+    ],
+    "owners": [],
+    "realLabels": [],
+    "summary": "用户报告在操作本机 Agent-autoloop 时 Codex 桌面界面持续闪烁，符合功能异常的描述。",
+    "ms": 2432,
+    "issues": []
+  },
+  {
+    "number": 299,
+    "title": "回执一处字段非法会作废整张回执：建议字段/条目级降级，能修的修、不能修的只丢那一条",
+    "priorType": "feature",
+    "modelType": "feature",
+    "typeConfidence": 0.6,
+    "isSpam": false,
+    "labels": [
+      "enhancement"
+    ],
+    "owners": [],
+    "realLabels": [],
+    "summary": "标题和建议部分明确提到新功能/增强",
+    "ms": 1973,
+    "issues": []
+  },
+  {
+    "number": 297,
+    "title": "模型输出无关内容时仍被记为 done，事件不再派发",
+    "priorType": "other",
+    "modelType": "bug",
+    "typeConfidence": 0.9,
+    "isSpam": false,
+    "labels": [
+      "bug",
+      "needs-repro"
+    ],
+    "owners": [],
+    "realLabels": [],
+    "summary": "模型在处理无回执且第一行无关内容的事件时，错误地将事件标记为已处理，导致事件不再派发，影响了事件的正常流转。",
+    "ms": 3787,
+    "issues": []
+  },
+  {
+    "number": 290,
+    "title": "doctor / status 报「在线」只看心跳，看不出通道最近一次投递其实失败了",
+    "priorType": "bug",
+    "modelType": "bug",
+    "typeConfidence": 0.6,
+    "isSpam": false,
+    "labels": [
+      "bug",
+      "needs-repro"
+    ],
+    "owners": [],
+    "realLabels": [],
+    "summary": "标题提到通道投递失败但医生状态显示在线，符合功能异常的描述",
+    "ms": 3148,
+    "issues": []
+  },
+  {
+    "number": 289,
+    "title": "失败重试通知把 Agent 原始错误整段塞进卡片，且「会自动再试」与人工停止后的结局矛盾",
+    "priorType": "bug",
+    "modelType": "bug",
+    "typeConfidence": 0.6,
+    "isSpam": false,
+    "labels": [
+      "bug",
+      "needs-repro"
+    ],
+    "owners": [],
+    "realLabels": [],
+    "summary": "标题提到失败重试通知问题，正文描述了通知内容与实际行为不符，符合 bug 类型",
+    "ms": 3480,
+    "issues": []
+  },
+  {
+    "number": 285,
+    "title": "[Agent 接入] 建议支持 Antigravity：agy 自带 ACP server 和 --conversation 续接",
+    "priorType": "feature",
+    "modelType": "feature",
+    "typeConfidence": 0.6,
+    "isSpam": false,
+    "labels": [
+      "enhancement",
+      "question"
+    ],
+    "owners": [],
+    "realLabels": [],
+    "summary": "建议支持 Antigravity 并提供接入方式",
+    "ms": 2929,
+    "issues": [
+      "问题在 Windows 但无平台标签"
+    ]
+  },
+  {
+    "number": 283,
+    "title": "功能建议：让新任务复用用户明确要求记住的卡片反馈",
+    "priorType": "feature",
+    "modelType": "feature",
+    "typeConfidence": 0.6,
+    "isSpam": false,
+    "labels": [
+      "enhancement"
+    ],
+    "owners": [],
+    "realLabels": [],
+    "summary": "标题和正文明确提出了新功能的建议，希望增加一个可选的 Skill 或场景模板来处理卡片反馈的复用。",
+    "ms": 3487,
+    "issues": []
+  },
+  {
+    "number": 275,
+    "title": "增加 HiRoute 接入示例，减少后台任务的主力模型 Token 消耗",
+    "priorType": "other",
+    "modelType": "",
+    "typeConfidence": 0,
+    "isSpam": false,
+    "labels": [],
+    "owners": [],
+    "realLabels": [],
+    "summary": "",
+    "ms": 5255,
+    "issues": [],
+    "failed": "模型输出两次均不符合结构要求"
+  },
+  {
+    "number": 269,
+    "title": "worker 第一次没找到 Agent 程序后一直报「找不到」，直到重启",
+    "priorType": "other",
+    "modelType": "bug",
+    "typeConfidence": 0.9,
+    "isSpam": false,
+    "labels": [
+      "bug",
+      "macos"
+    ],
+    "owners": [],
+    "realLabels": [],
+    "summary": "worker 在首次未找到Agent程序后，持续报错直到重启，影响了程序的正常运行。",
+    "ms": 3075,
+    "issues": []
+  },
+  {
+    "number": 268,
+    "title": "回答和复查总是接回原会话，会话很长时一轮“没事可做”也会消耗数十万 Token",
+    "priorType": "other",
+    "modelType": "",
+    "typeConfidence": 0,
+    "isSpam": false,
+    "labels": [],
+    "owners": [],
+    "realLabels": [],
+    "summary": "",
+    "ms": 3885,
+    "issues": [],
+    "failed": "模型输出两次均不符合结构要求"
+  },
+  {
+    "number": 267,
+    "title": "`status` 的 Token 统计在 Codex 中计入缓存而在 Claude 中未计入，导致两端口径不一致",
+    "priorType": "other",
+    "modelType": "bug",
+    "typeConfidence": 0.8,
+    "isSpam": false,
+    "labels": [
+      "bug",
+      "enhancement"
+    ],
+    "owners": [],
+    "realLabels": [],
+    "summary": "`status` 的 Token 统计方式在不同适配器中不一致，导致两端口径不一致，影响成本计算和横向对比。",
+    "ms": 2103,
+    "issues": []
+  },
+  {
+    "number": 260,
+    "title": "飞书通道在 lark-cli 1.0.66 上发不出卡片：--content - 的标准输入约定新版才有",
+    "priorType": "other",
+    "modelType": "bug",
+    "typeConfidence": 0.9,
+    "isSpam": false,
+    "labels": [
+      "bug",
+      "needs-repro"
+    ],
+    "owners": [],
+    "realLabels": [],
+    "summary": "issue 描述了在特定版本的 lark-cli 上飞书通道功能异常，具体表现为卡片发送失败。",
+    "ms": 1889,
+    "issues": []
+  },
+  {
+    "number": 253,
+    "title": "[Feature] 希望 worker 可以选择在 Herdr 终端中运行，实时看到 agent 的工作过程",
+    "priorType": "feature",
+    "modelType": "feature",
+    "typeConfidence": 0.6,
+    "isSpam": false,
+    "labels": [
+      "enhancement"
+    ],
+    "owners": [],
+    "realLabels": [],
+    "summary": "标题明确指出希望增加新功能：worker 可以选择在 Herdr 终端中运行，实时看到 agent 的工作过程。",
+    "ms": 2724,
+    "issues": []
+  },
+  {
+    "number": 251,
+    "title": "评估：notice 能否提供明确的文字续办动作",
+    "priorType": "feature",
+    "modelType": "feature",
+    "typeConfidence": 0.6,
+    "isSpam": false,
+    "labels": [
+      "enhancement"
+    ],
+    "owners": [],
+    "realLabels": [],
+    "summary": "请求增加新的功能，允许用户对普通 notice 输入文字并明确选择继续，以触发Agent再次运行",
+    "ms": 2905,
+    "issues": []
+  },
+  {
+    "number": 249,
+    "title": "规则可配会话标题：DSH worker 的会话不再千篇一律",
+    "priorType": "other",
+    "modelType": "",
+    "typeConfidence": 0,
+    "isSpam": false,
+    "labels": [],
+    "owners": [],
+    "realLabels": [],
+    "summary": "",
+    "ms": 5677,
+    "issues": [],
+    "failed": "模型输出两次均不符合结构要求"
+  },
+  {
+    "number": 248,
+    "title": "Feature request: interface language switch (i18n) — English locale",
+    "priorType": "feature",
+    "modelType": "feature",
+    "typeConfidence": 0.6,
+    "isSpam": false,
+    "labels": [
+      "enhancement"
+    ],
+    "owners": [],
+    "realLabels": [],
+    "summary": "标题中明确提到 feature request，且正文详细描述了新功能的实现方式和需求",
+    "ms": 2923,
+    "issues": []
+  },
+  {
+    "number": 235,
+    "title": "prompt 过长时只报 spawn ENAMETOOLONG，看不出是长度超限",
+    "priorType": "bug",
+    "modelType": "bug",
+    "typeConfidence": 0.95,
+    "isSpam": false,
+    "labels": [
+      "bug",
+      "windows"
+    ],
+    "owners": [],
+    "realLabels": [
+      "bug"
+    ],
+    "summary": "报告功能异常、报错、崩溃",
+    "ms": 2228,
+    "issues": []
+  },
+  {
+    "number": 234,
+    "title": "Node 22+ 的 npm.cmd shim 解析不了：commandLine(['npm']) 直接抛错",
+    "priorType": "bug",
+    "modelType": "bug",
+    "typeConfidence": 0.95,
+    "isSpam": false,
+    "labels": [
+      "bug",
+      "windows"
+    ],
+    "owners": [],
+    "realLabels": [
+      "bug"
+    ],
+    "summary": "报告功能异常、报错、崩溃",
+    "ms": 6082,
+    "issues": []
+  },
+  {
+    "number": 233,
+    "title": "init 不校验 --command 里的程序是否存在：装好了但规则永远跑不起来",
+    "priorType": "bug",
+    "modelType": "bug",
+    "typeConfidence": 0.95,
+    "isSpam": false,
+    "labels": [
+      "bug",
+      "windows"
+    ],
+    "owners": [],
+    "realLabels": [
+      "bug"
+    ],
+    "summary": "init 在写入规则前未检查命令程序是否存在，导致规则无法运行。",
+    "ms": 2990,
+    "issues": []
+  },
+  {
+    "number": 232,
+    "title": "init --command 按空白切分：含空格的路径被切成碎片，exit 0 不报错",
+    "priorType": "bug",
+    "modelType": "bug",
+    "typeConfidence": 0.95,
+    "isSpam": false,
+    "labels": [
+      "bug",
+      "windows"
+    ],
+    "owners": [],
+    "realLabels": [
+      "bug"
+    ],
+    "summary": "init --command 参数处理不当，导致含空格路径被错误解析，exit 0 不报错",
+    "ms": 3349,
+    "issues": []
+  },
+  {
+    "number": 230,
+    "title": "`status` 只列最近 8 轮、`why` 只能按编号查：看不到更早的轮次",
+    "priorType": "question",
+    "modelType": "feature",
+    "typeConfidence": 0.8,
+    "isSpam": false,
+    "labels": [
+      "enhancement"
+    ],
+    "owners": [],
+    "realLabels": [],
+    "summary": "用户请求增加 CLI 命令以提供更灵活的轮次查询功能",
+    "ms": 3040,
+    "issues": []
+  },
+  {
+    "number": 226,
+    "title": "飞书提问卡片没有文字输入，一些人工提供的额外信息这类回答送不进去",
+    "priorType": "other",
+    "modelType": "",
+    "typeConfidence": 0,
+    "isSpam": false,
+    "labels": [],
+    "owners": [],
+    "realLabels": [],
+    "summary": "",
+    "ms": 5178,
+    "issues": [],
+    "failed": "模型输出两次均不符合结构要求"
+  },
+  {
+    "number": 221,
+    "title": "CLI tell 建的卡没有通道归属：多通道编制下一条 tell 会被所有 bot 各自复读",
+    "priorType": "other",
+    "modelType": "bug",
+    "typeConfidence": 0.9,
+    "isSpam": false,
+    "labels": [
+      "bug",
+      "needs-repro"
+    ],
+    "owners": [],
+    "realLabels": [],
+    "summary": "CLI `tell` 建的卡没有通道归属，导致多通道下所有 bot 复读同一条消息。",
+    "ms": 2904,
+    "issues": []
+  },
+  {
+    "number": 220,
+    "title": "Question: 已开 issue 改正文 / 加评论，中台能重新派给同一个 Agent 吗？",
+    "priorType": "question",
+    "modelType": "question",
+    "typeConfidence": 0.6,
+    "isSpam": false,
+    "labels": [
+      "question"
+    ],
+    "owners": [],
+    "realLabels": [],
+    "summary": "询问用法和具体实现细节",
+    "ms": 2095,
+    "issues": []
+  },
+  {
+    "number": 218,
+    "title": "「接单程序停了会再起来」这条用例在 Windows 上通过，但接单程序从未启动",
+    "priorType": "other",
+    "modelType": "bug",
+    "typeConfidence": 0.9,
+    "isSpam": false,
+    "labels": [
+      "bug",
+      "windows"
+    ],
+    "owners": [],
+    "realLabels": [],
+    "summary": "报告了功能异常，具体表现为用例通过但接单程序从未启动。",
+    "ms": 4708,
+    "issues": []
+  },
+  {
+    "number": 213,
+    "title": "长任务建议：执行器超时可配、受理回执、超时类失败转问卡而非盲重试",
+    "priorType": "bug",
+    "modelType": "",
+    "typeConfidence": 0,
+    "isSpam": false,
+    "labels": [],
+    "owners": [],
+    "realLabels": [],
+    "summary": "",
+    "ms": 6042,
+    "issues": [],
+    "failed": "模型输出两次均不符合结构要求"
+  },
+  {
+    "number": 209,
+    "title": "收件箱跳过发件人会占用读取上限并漏掉后续邮件",
+    "priorType": "other",
+    "modelType": "bug",
+    "typeConfidence": 0.9,
+    "isSpam": false,
+    "labels": [
+      "bug",
+      "needs-repro"
+    ],
+    "owners": [],
+    "realLabels": [],
+    "summary": "收件箱模板在处理邮件时存在逻辑问题，导致重要邮件被漏掉。",
+    "ms": 2789,
+    "issues": []
+  },
+  {
+    "number": 208,
+    "title": "Windows 更新服务失败会先停掉原本可用的中台",
+    "priorType": "bug",
+    "modelType": "bug",
+    "typeConfidence": 0.7,
+    "isSpam": false,
+    "labels": [
+      "bug",
+      "windows"
+    ],
+    "owners": [],
+    "realLabels": [],
+    "summary": "Windows 更新服务时会先停止原服务，导致更新失败时原服务不可用。",
+    "ms": 2514,
+    "issues": []
+  },
+  {
+    "number": 207,
+    "title": "成本预算：超限先问，别让无人值守的自动化无限花下去",
+    "priorType": "other",
+    "modelType": "",
+    "typeConfidence": 0,
+    "isSpam": false,
+    "labels": [],
+    "owners": [],
+    "realLabels": [],
+    "summary": "",
+    "ms": 5154,
+    "issues": [],
+    "failed": "模型输出两次均不符合结构要求"
+  },
+  {
+    "number": 206,
+    "title": "失败停止的一轮只能重新触发来源事件，不能人工重试同一轮",
+    "priorType": "bug",
+    "modelType": "feature",
+    "typeConfidence": 0.8,
+    "isSpam": false,
+    "labels": [
+      "enhancement"
+    ],
+    "owners": [],
+    "realLabels": [],
+    "summary": "用户请求增加一个功能，允许在特定条件下人工重试取消的轮次",
+    "ms": 3099,
+    "issues": []
+  },
+  {
+    "number": 197,
+    "title": "资料文件 answers[].choice 只给从 0 开始的下标、没写所选文字，Agent 把选项读错（try 里选「绿色」被报成「蓝色」）",
+    "priorType": "other",
+    "modelType": "bug",
+    "typeConfidence": 0.9,
+    "isSpam": false,
+    "labels": [
+      "bug",
+      "needs-repro"
+    ],
+    "owners": [],
+    "realLabels": [],
+    "summary": "Agent 读取选择项时出错，将用户选择的「绿色」误认为「蓝色」。",
+    "ms": 2132,
+    "issues": []
+  },
+  {
+    "number": 194,
+    "title": "Windows：单跑 \"a worker that stops is started again\" 时 after 钩子删临时 home 必现 EPERM，整文件跑 8/8 全绿",
+    "priorType": "bug",
+    "modelType": "bug",
+    "typeConfidence": 0.95,
+    "isSpam": false,
+    "labels": [
+      "bug",
+      "windows"
+    ],
+    "owners": [],
+    "realLabels": [
+      "bug"
+    ],
+    "summary": "报告功能异常、报错、崩溃，具体表现为单跑测试用例时 after 钩子清理临时 home 时抛 EPERM 错误。",
+    "ms": 4381,
+    "issues": []
+  },
+  {
+    "number": 192,
+    "title": "[自动路由模型]根据任务难度自动选择最佳模型",
+    "priorType": "feature",
+    "modelType": "feature",
+    "typeConfidence": 0.95,
+    "isSpam": false,
+    "labels": [
+      "enhancement"
+    ],
+    "owners": [],
+    "realLabels": [
+      "enhancement"
+    ],
+    "summary": "请求新功能，涉及自动选择最佳模型",
+    "ms": 3122,
+    "issues": []
+  },
+  {
+    "number": 191,
+    "title": "[Android] 三处 POSIX 假设在 toybox/mksh 上不成立：cmdline 判活失效（每轮 40ms 被判失败）、ps -o command= 取不到 argv、ps -ax 不合法",
+    "priorType": "bug",
+    "modelType": "bug",
+    "typeConfidence": 0.6,
+    "isSpam": false,
+    "labels": [
+      "bug",
+      "needs-repro"
+    ],
+    "owners": [],
+    "realLabels": [],
+    "summary": "标题提到三处假设在 Android 上不成立，且正文描述了具体问题和复现步骤。",
+    "ms": 3358,
+    "issues": []
+  },
+  {
+    "number": 190,
+    "title": "test: \"a worker that stops is started again\" 偶发超时，20 秒耐心值够不到接单程序的 50 秒长轮询",
+    "priorType": "other",
+    "modelType": "bug",
+    "typeConfidence": 0.9,
+    "isSpam": false,
+    "labels": [
+      "bug"
+    ],
+    "owners": [],
+    "realLabels": [],
+    "summary": "断言的耐心值与接单程序的长轮询长度不匹配导致偶发超时",
+    "ms": 6921,
+    "issues": [
+      "bug 仅 1 个标签"
+    ]
+  },
+  {
+    "number": 185,
+    "title": "Windows：内置 Administrator 账号上服务装不上、装上后中台以管理员权限运行；另有端口保留和短路径两处",
+    "priorType": "other",
+    "modelType": "bug",
+    "typeConfidence": 0.9,
+    "isSpam": false,
+    "labels": [
+      "bug",
+      "windows"
+    ],
+    "owners": [],
+    "realLabels": [],
+    "summary": "报告了多个具体问题，如计划任务权限、管理员令牌、端口保留和短路径导致的崩溃。",
+    "ms": 3425,
+    "issues": []
+  },
+  {
+    "number": 184,
+    "title": "status 在终端里用颜色和分区排版，一眼看出要处理什么",
+    "priorType": "other",
+    "modelType": "",
+    "typeConfidence": 0,
+    "isSpam": false,
+    "labels": [],
+    "owners": [],
+    "realLabels": [],
+    "summary": "",
+    "ms": 6429,
+    "issues": [],
+    "failed": "模型输出两次均不符合结构要求"
+  },
+  {
+    "number": 177,
+    "title": "来源发出事件以后，能不能查到这件事最后怎么样了（做完、没跑成、被停）",
+    "priorType": "question",
+    "modelType": "question",
+    "typeConfidence": 0.6,
+    "isSpam": false,
+    "labels": [
+      "question"
+    ],
+    "owners": [],
+    "realLabels": [],
+    "summary": "询问用法和确认功能实现",
+    "ms": 1851,
+    "issues": []
+  },
+  {
+    "number": 175,
+    "title": "Claude Code 答完后被后台任务的通知叫回来，前一次回复里的回执被丢掉",
+    "priorType": "other",
+    "modelType": "bug",
+    "typeConfidence": 0.9,
+    "isSpam": false,
+    "labels": [
+      "bug"
+    ],
+    "owners": [],
+    "realLabels": [],
+    "summary": "报告功能异常、报错、崩溃",
+    "ms": 2992,
+    "issues": [
+      "bug 仅 1 个标签"
+    ]
+  },
+  {
+    "number": 174,
+    "title": "Windows：worker 检查任务进程时同步启动 PowerShell（每次约 1.6 秒），有任务在跑时中台间歇不响应",
+    "priorType": "other",
+    "modelType": "bug",
+    "typeConfidence": 0.9,
+    "isSpam": false,
+    "labels": [
+      "bug",
+      "windows"
+    ],
+    "owners": [],
+    "realLabels": [],
+    "summary": "描述了在特定环境下，系统响应延迟的问题，且提供了详细的复现步骤和现象。",
+    "ms": 3123,
+    "issues": []
+  },
+  {
+    "number": 173,
+    "title": "Windows：数据目录只有「修改」权限时（常见于非系统盘），安装在收紧目录权限这步失败",
+    "priorType": "bug",
+    "modelType": "bug",
+    "typeConfidence": 0.8,
+    "isSpam": false,
+    "labels": [
+      "bug",
+      "windows"
+    ],
+    "owners": [],
+    "realLabels": [],
+    "summary": "安装在非系统盘时，目录权限设置失败，导致安装过程异常终止。",
+    "ms": 2602,
+    "issues": []
+  },
+  {
+    "number": 162,
+    "title": "Issue 正文含三反引号代码块时，回执被截断，这一轮所有事件都丢失",
+    "priorType": "other",
+    "modelType": "bug",
+    "typeConfidence": 0.9,
+    "isSpam": false,
+    "labels": [
+      "bug",
+      "macos"
+    ],
+    "owners": [],
+    "realLabels": [],
+    "summary": "正文描述了在特定环境下代码块导致程序报错，符合 bug 类型。",
+    "ms": 3143,
+    "issues": []
+  },
+  {
+    "number": 161,
+    "title": "`service install` 返回时中台尚未就绪，脚本中紧随其后的命令报错 fetch failed",
+    "priorType": "bug",
+    "modelType": "bug",
+    "typeConfidence": 0.6,
+    "isSpam": false,
+    "labels": [
+      "bug",
+      "macos"
+    ],
+    "owners": [],
+    "realLabels": [],
+    "summary": "service install 返回时中台尚未就绪导致后续命令报错",
+    "ms": 2750,
+    "issues": []
+  },
+  {
+    "number": 160,
+    "title": "卡片交互续接旧会话时未读取已更新的处理手册",
+    "priorType": "other",
+    "modelType": "bug",
+    "typeConfidence": 0.8,
+    "isSpam": false,
+    "labels": [
+      "bug",
+      "needs-repro"
+    ],
+    "owners": [],
+    "realLabels": [],
+    "summary": "续接会话时未读取已更新的处理手册，导致旧规则继续执行。",
+    "ms": 2577,
+    "issues": []
+  },
+  {
+    "number": 159,
+    "title": "对话类消息排在长任务后，需等待数分钟才开始处理",
+    "priorType": "other",
+    "modelType": "",
+    "typeConfidence": 0,
+    "isSpam": false,
+    "labels": [],
+    "owners": [],
+    "realLabels": [],
+    "summary": "",
+    "ms": 4504,
+    "issues": [],
+    "failed": "模型输出两次均不符合结构要求"
+  },
+  {
+    "number": 137,
+    "title": "Claude 插件禁用 EnterWorktree 的理由，在当前版本 Claude Code 上没能复现",
+    "priorType": "other",
+    "modelType": "question",
+    "typeConfidence": 0.9,
+    "isSpam": false,
+    "labels": [
+      "question"
+    ],
+    "owners": [],
+    "realLabels": [],
+    "summary": "用户询问关于禁用工具的原因及可能的变更方案",
+    "ms": 2427,
+    "issues": []
+  },
+  {
+    "number": 116,
+    "title": "README.en.md: replace leftover Chinese sample output with English",
+    "priorType": "docs",
+    "modelType": "",
+    "typeConfidence": 0,
+    "isSpam": false,
+    "labels": [],
+    "owners": [],
+    "realLabels": [],
+    "summary": "",
+    "ms": 4153,
+    "issues": [],
+    "failed": "模型输出两次均不符合结构要求"
+  },
+  {
+    "number": 104,
+    "title": "对于小白来讲希望有可视化的输入端口",
+    "priorType": "feature",
+    "modelType": "feature",
+    "typeConfidence": 0.95,
+    "isSpam": false,
+    "labels": [
+      "enhancement"
+    ],
+    "owners": [],
+    "realLabels": [
+      "enhancement"
+    ],
+    "summary": "希望有可视化的输入端口，属于新功能请求。",
+    "ms": 2286,
+    "issues": []
+  },
+  {
+    "number": 90,
+    "title": "Featured in BuildRun Open-Source AI Guide: Agent Autoloop (Background CLI Agent Kernel & rules.json Setup)",
+    "priorType": "feature",
+    "modelType": "feature",
+    "typeConfidence": 0.6,
+    "isSpam": false,
+    "labels": [
+      "enhancement"
+    ],
+    "owners": [],
+    "realLabels": [],
+    "summary": "标题中提到Featured，且正文描述了关于agent-autoloop的开源AI指南发布，属于新功能请求。",
+    "ms": 2945,
+    "issues": []
+  },
+  {
+    "number": 72,
+    "title": "`init --help` 会执行安装而不是打印帮助；未识别的 `--` 参数被静默忽略",
+    "priorType": "other",
+    "modelType": "bug",
+    "typeConfidence": 0.8,
+    "isSpam": false,
+    "labels": [
+      "bug",
+      "needs-repro"
+    ],
+    "owners": [],
+    "realLabels": [],
+    "summary": "init --help 会执行安装而不是打印帮助",
+    "ms": 2532,
+    "issues": []
+  },
+  {
+    "number": 55,
+    "title": "Codex resume 返回累计用量时，status 重复计入前一轮 Token",
+    "priorType": "other",
+    "modelType": "bug",
+    "typeConfidence": 0.9,
+    "isSpam": false,
+    "labels": [
+      "bug",
+      "macos"
+    ],
+    "owners": [],
+    "realLabels": [],
+    "summary": "在 Codex resume 操作中，会话累计 Token 被重复计入前一轮 Token，导致统计错误。",
+    "ms": 3399,
+    "issues": []
+  },
+  {
+    "number": 46,
+    "title": "请求体与主密钥两处可加固（未认证大 body、master.key 空值）",
+    "priorType": "other",
+    "modelType": "",
+    "typeConfidence": 0,
+    "isSpam": false,
+    "labels": [],
+    "owners": [],
+    "realLabels": [],
+    "summary": "",
+    "ms": 5258,
+    "issues": [],
+    "failed": "模型输出两次均不符合结构要求"
+  },
+  {
+    "number": 45,
+    "title": "几个随历史/worker 数线性放大的固定开销（建议先加测量再改）",
+    "priorType": "feature",
+    "modelType": "",
+    "typeConfidence": 0,
+    "isSpam": false,
+    "labels": [],
+    "owners": [],
+    "realLabels": [],
+    "summary": "",
+    "ms": 6042,
+    "issues": [],
+    "failed": "模型输出两次均不符合结构要求"
+  },
+  {
+    "number": 44,
+    "title": "两条会让中台进程退出的路径：rules.json 不可读、CLI 与 hub 并发写",
+    "priorType": "other",
+    "modelType": "bug",
+    "typeConfidence": 0.9,
+    "isSpam": false,
+    "labels": [
+      "bug",
+      "needs-repro"
+    ],
+    "owners": [],
+    "realLabels": [],
+    "summary": "报告功能异常、报错、崩溃",
+    "ms": 2973,
+    "issues": []
+  },
+  {
+    "number": 43,
+    "title": "失败重试没有上限，会永久每小时消耗一次真实 token",
+    "priorType": "bug",
+    "modelType": "bug",
+    "typeConfidence": 0.6,
+    "isSpam": false,
+    "labels": [
+      "bug",
+      "enhancement",
+      "needs-repro"
+    ],
+    "owners": [],
+    "realLabels": [],
+    "summary": "失败重试没有上限，会导致永久性失败场景下持续消耗真实token",
+    "ms": 3659,
+    "issues": []
+  },
+  {
+    "number": 42,
+    "title": "规则删除或改名后，队列中的 run 会永久卡住且没有提示",
+    "priorType": "other",
+    "modelType": "bug",
+    "typeConfidence": 0.9,
+    "isSpam": false,
+    "labels": [
+      "bug",
+      "needs-repro"
+    ],
+    "owners": [],
+    "realLabels": [],
+    "summary": "描述了功能异常，队列中的 run 会永久卡住且没有提示。",
+    "ms": 6290,
+    "issues": []
+  },
+  {
+    "number": 25,
+    "title": "飞书通道找不到 lark-cli 时整个中台进程崩溃退出",
+    "priorType": "bug",
+    "modelType": "bug",
+    "typeConfidence": 0.6,
+    "isSpam": false,
+    "labels": [
+      "bug"
+    ],
+    "owners": [],
+    "realLabels": [],
+    "summary": "标题提到崩溃，正文描述了程序因未处理的 error 事件退出，符合 bug 定义。",
+    "ms": 3143,
+    "issues": [
+      "bug 仅 1 个标签"
+    ]
+  },
+  {
+    "number": 24,
+    "title": "在 Agent 执行层接入 Octo Runtime，通过统一 RPC 执行多种 Agent执行",
+    "priorType": "other",
+    "modelType": "feature",
+    "typeConfidence": 0.9,
+    "isSpam": false,
+    "labels": [
+      "enhancement"
+    ],
+    "owners": [],
+    "realLabels": [],
+    "summary": "建议在Agent执行层接入Octo Runtime，通过统一RPC执行多种Agent，属于新功能请求",
+    "ms": 5455,
+    "issues": []
+  },
+  {
+    "number": 21,
+    "title": "try 的失败判定会命中正常等待状态，把成功的一轮报成「Agent 没跑成」",
+    "priorType": "bug",
+    "modelType": "bug",
+    "typeConfidence": 0.6,
+    "isSpam": false,
+    "labels": [
+      "bug",
+      "macos"
+    ],
+    "owners": [],
+    "realLabels": [],
+    "summary": "标题提到失败判定问题，正文详细描述了判定逻辑错误导致的失败判定异常。",
+    "ms": 3277,
+    "issues": []
+  },
+  {
+    "number": 17,
+    "title": "希望有 windows 版本",
+    "priorType": "feature",
+    "modelType": "feature",
+    "typeConfidence": 0.95,
+    "isSpam": false,
+    "labels": [
+      "enhancement",
+      "windows"
+    ],
+    "owners": [],
+    "realLabels": [
+      "enhancement"
+    ],
+    "summary": "希望有 windows 版本",
+    "ms": 2293,
+    "issues": []
+  }
+]

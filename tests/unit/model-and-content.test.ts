@@ -11,7 +11,6 @@ function promptInput(over: Partial<TriagePromptInput> = {}): TriagePromptInput {
     body: 'B',
     labels: [],
     commentExcerpts: [],
-    baseQualityScore: 80,
     knownGaps: [],
     duplicateCandidates: [],
     ownerCandidates: [],
@@ -61,9 +60,9 @@ describe('buildTriagePrompt', () => {
     expect(p).not.toContain('c4');
   });
 
-  it('把规则基础分传给模型', () => {
-    const p = buildTriagePrompt(promptInput({ baseQualityScore: 65 }));
-    expect(p).toContain('65');
+  it('不再向模型传质量分（ADR-028 已删除分数）', () => {
+    const p = buildTriagePrompt(promptInput());
+    expect(p).not.toContain('基础质量分');
   });
 
   it('候选为空时给出明确的空集提示', () => {

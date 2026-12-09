@@ -34,6 +34,8 @@ const CARD: TriageCard = {
   owners: [],
   actions: [],
   evidence: [],
+  isSpam: false,
+  spamReason: '',
   model: { provider: 'ollama', name: 'qwen2.5:7b' },
   generatedAt: 1,
   promptVersion: 'v1',

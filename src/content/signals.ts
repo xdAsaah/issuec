@@ -4,10 +4,13 @@
 // - 只做轻量标记，不改变列表原有布局（徽标 absolute 展开，避免撑开行高）；
 // - 点击徽标只展开理由，不跳转；
 // - 样式一次性注入，全部类名带 issuec- 前缀，避免污染 GitHub 页面。
+import { buildTaskPrompt } from '@shared/taskcard';
 import type { TriageCard } from '@shared/types';
 
 const STYLE_ID = 'issuec-signal-style';
 const BADGE_SELECTOR = '[data-issuec-signal]';
+/** 列表页顶部摘要条的 id（ADR-034） */
+const SUMMARY_ID = 'issuec-page-summary';
 
 const TYPE_TEXT: Record<TriageCard['type']['value'], string> = {
   bug: 'Bug',
@@ -17,6 +20,28 @@ const TYPE_TEXT: Record<TriageCard['type']['value'], string> = {
   security: '安全',
   other: '其他',
 };
+
+/** 严重度简写，用于列表徽标（ADR-031） */
+const SEVERITY_TEXT: Record<string, string> = {
+  critical: '严重',
+  high: '高',
+  medium: '中',
+  low: '低',
+};
+
+/** 严重度色，扫积压时靠颜色排序优先处理哪条 */
+function severityColor(sev: string): string {
+  switch (sev) {
+    case 'critical':
+      return '#cf222e';
+    case 'high':
+      return '#bc4c00';
+    case 'medium':
+      return '#9a6700';
+    default:
+      return '#8c959f';
+  }
+}
 
 const CSS = `
 .issuec-signal {
@@ -31,6 +56,16 @@ const CSS = `
   line-height: 16px;
   cursor: pointer;
   user-select: none;
+}
+/* 一句话结论（ADR-034）：列表页的核心减负点——
+   不点开就能知道这条大概是什么事，而不是只看到「Bug」「建议」两个字。 */
+.issuec-oneliner {
+  max-width: 260px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: #59636e;
+  font-weight: 400;
 }
 .issuec-chip {
   padding: 0 5px;
@@ -99,11 +134,83 @@ const CSS = `
   border-color: #cf222e;
   color: #cf222e;
 }
+/* 列表页顶部摘要条（ADR-034）：让用户先看到「本页有多少急事」，
+   而不必逐行扫徽标。这是列表页减负的关键一步。 */
+.issuec-summary {
+  margin: 8px 0 12px;
+  padding: 8px 12px;
+  border: 1px solid #d1d9e0;
+  border-radius: 6px;
+  background: #f6f8fa;
+  font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+  font-size: 12px;
+  line-height: 18px;
+  color: #1f2328;
+}
+.issuec-summary-head {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+.issuec-summary-count {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  font-weight: 500;
+}
+.issuec-summary-dot {
+  display: inline-block;
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+}
+.issuec-summary-top {
+  margin-top: 6px;
+  padding-top: 6px;
+  border-top: 1px dashed #d1d9e0;
+}
+.issuec-summary-item {
+  display: block;
+  margin-top: 3px;
+  color: #59636e;
+  text-decoration: none;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.issuec-summary-item:hover {
+  color: #0969da;
+  text-decoration: underline;
+}
+.issuec-summary-empty {
+  color: #59636e;
+}
+@media (prefers-color-scheme: dark) {
+  .issuec-summary {
+    border-color: #30363d;
+    background: #161b22;
+    color: #e6edf3;
+  }
+  .issuec-summary-top {
+    border-top-color: #30363d;
+  }
+  .issuec-summary-item,
+  .issuec-summary-empty {
+    color: #9198a1;
+  }
+  .issuec-summary-item:hover {
+    color: #4493f8;
+  }
+}
 @media (prefers-color-scheme: dark) {
   .issuec-chip {
     border-color: #30363d;
     background: #161b22;
     color: #e6edf3;
+  }
+  .issuec-oneliner {
+    color: #9198a1;
   }
   .issuec-pending {
     border-color: #30363d;
@@ -126,11 +233,21 @@ const CSS = `
 }
 `;
 
-/** 质量色点：高绿、中黄、低红 */
-function qualityColor(score: number): string {
-  if (score >= 80) return '#1a7f37';
-  if (score >= 60) return '#9a6700';
-  return '#cf222e';
+/** 类型色点（ADR-028：质量分删除后改按类型着色） */
+function typeColor(type: TriageCard['type']['value']): string {
+  switch (type) {
+    case 'bug':
+    case 'security':
+      return '#cf222e';
+    case 'feature':
+      return '#1a7f37';
+    case 'question':
+      return '#0969da';
+    case 'docs':
+      return '#8250df';
+    default:
+      return '#8c959f';
+  }
 }
 
 function ensureStyle(doc: Document): void {
@@ -156,7 +273,31 @@ function buildDetail(doc: Document, card: TriageCard, onDismiss: () => void): HT
   };
 
   line(`类型 ${TYPE_TEXT[card.type.value]} · 置信度 ${Math.round(card.type.confidence * 100)}%`);
-  line(`信息完整度 ${card.quality.score}`);
+  // 摘要与根因（ADR-031）：展开徽标后应该能直接判断「要不要管」，
+  // 而不是只看到类型和缺失项——那不足以做决定。
+  // ADR-034：轻量卡片（列表页）没有 report，但有 verdict，同样能给出摘要与严重度。
+  if (card.verdict) {
+    line(
+      `严重度 ${SEVERITY_TEXT[card.verdict.severity] ?? card.verdict.severity}：${card.verdict.severityReason}`
+    );
+    if (card.verdict.oneLiner) line(`摘要：${card.verdict.oneLiner}`);
+  }
+  if (card.report) {
+    if (!card.verdict) {
+      line(`严重度 ${SEVERITY_TEXT[card.report.severity] ?? card.report.severity}：${card.report.severityReason}`);
+    }
+    if (!card.verdict?.oneLiner) line(`摘要：${card.report.summary}`);
+    line(`根因：${card.report.rootCause}`);
+    if (card.report.locations.length) {
+      line(
+        `位置：${card.report.locations
+          .slice(0, 3)
+          .map((l) => (l.line !== null ? `${l.path}:${l.line}` : l.path))
+          .join('、')}`
+      );
+    }
+  }
+  // 质量分已删除（ADR-028），只展示缺口
   if (card.quality.gaps.length) {
     line(`缺失：${card.quality.gaps.map((g) => g.field).join('、')}`);
   }
@@ -168,6 +309,31 @@ function buildDetail(doc: Document, card: TriageCard, onDismiss: () => void): HT
   }
   if (card.actions.length) {
     line(`建议动作：${card.actions.map((a) => `${a.kind}:${a.value}`).join('、')}`);
+  }
+
+  // 复制任务卡（ADR-034）：列表页扫到值得处理的 issue，不必点进详情页——
+  // 直接复制一段可交给智能体的任务描述，是「减负最后一公里」。
+  if (!card.isSpam) {
+    const copy = doc.createElement('button');
+    copy.className = 'issuec-dismiss';
+    copy.style.marginTop = '6px';
+    copy.textContent = '复制任务卡';
+    copy.title = '复制一段可直接交给智能体的任务描述';
+    copy.addEventListener('click', (e) => {
+      e.preventDefault();
+      e.stopPropagation();
+      void navigator.clipboard.writeText(buildTaskPrompt({ card })).then(
+        () => {
+          copy.textContent = '✓ 已复制';
+          setTimeout(() => (copy.textContent = '复制任务卡'), 2000);
+        },
+        () => {
+          copy.textContent = '复制失败';
+          setTimeout(() => (copy.textContent = '复制任务卡'), 2000);
+        }
+      );
+    });
+    box.appendChild(copy);
   }
 
   // 扫积压时快速排除误判：隐藏后本页不再显示该行徽标（T3.9）
@@ -216,10 +382,38 @@ export function renderSignal(
   type.textContent = TYPE_TEXT[card.type.value];
   badge.appendChild(type);
 
+  // 严重度徽标（ADR-031 / ADR-034）：扫积压时最需要的信息是「哪条更要紧」，
+  // 此前只有类型，看不出轻重。颜色 + 文字双编码，色盲用户也能分辨。
+  // 优先用 verdict（列表页轻量分诊就有），老缓存回落到 report。
+  const severity = card.verdict?.severity ?? card.report?.severity ?? null;
+  const severityReason = card.verdict?.severityReason ?? card.report?.severityReason ?? '';
+  if (severity) {
+    const sev = doc.createElement('span');
+    sev.className = 'issuec-chip';
+    sev.textContent = SEVERITY_TEXT[severity] ?? severity;
+    sev.style.borderColor = severityColor(severity);
+    sev.style.color = severityColor(severity);
+    sev.title = `严重度：${severityReason}`;
+    badge.appendChild(sev);
+  }
+
+  // 一句话结论（ADR-034）：这是列表页「减负」的核心——
+  // 不点开就能知道这条大概是什么事，而不用逐条点进去看。
+  const oneLiner = card.isSpam ? '疑似推广，可忽略' : (card.verdict?.oneLiner || card.report?.summary || '');
+  if (oneLiner) {
+    const line = doc.createElement('span');
+    line.className = 'issuec-oneliner';
+    line.textContent = oneLiner;
+    line.title = oneLiner;
+    badge.appendChild(line);
+  }
+
   const dot = doc.createElement('span');
   dot.className = 'issuec-dot';
-  dot.style.background = qualityColor(card.quality.score);
-  dot.title = `信息完整度 ${card.quality.score}`;
+  // 质量分已删除（ADR-028），色点改为按类型着色——它本来就在表达「这是什么」，
+  // 而一个恒为 100 的分数给不出任何区分信息。
+  dot.style.background = typeColor(card.type.value);
+  dot.title = `${TYPE_TEXT[card.type.value]} · 置信度 ${Math.round(card.type.confidence * 100)}%`;
   badge.appendChild(dot);
 
   if (card.duplicates.length) {
@@ -335,4 +529,110 @@ export function resetPending(row: HTMLElement, onAnalyze: () => void): void {
 /** 清空当前页所有徽标（导航或重新扫描时调用） */
 export function clearSignals(doc: Document): void {
   doc.querySelectorAll(BADGE_SELECTOR).forEach((n) => n.remove());
+}
+
+// ---------- 列表页顶部摘要条（ADR-034） ----------
+
+const SEVERITY_ORDER: ('critical' | 'high' | 'medium' | 'low')[] = [
+  'critical',
+  'high',
+  'medium',
+  'low',
+];
+
+export interface SummaryInput {
+  key: { owner: string; repo: string; number: number };
+  title: string;
+  card: TriageCard;
+}
+
+/**
+ * 渲染 / 更新列表页顶部摘要条。
+ *
+ * 减负的关键一步：列表页 30–100 条，即使每行都有徽标，用户仍要逐行扫。
+ * 摘要条先回答「本页有多少急事、最急的三条是什么」，把「扫」变成「读两行」。
+ *
+ * 只在结果累计时更新，空状态也保留（显示「正在分析」），避免用户以为功能没生效。
+ */
+export function renderListSummary(doc: Document, items: SummaryInput[]): void {
+  ensureStyle(doc);
+
+  const anchor = doc.querySelector('[data-testid="issues-list-surface"]');
+  if (!anchor) return;
+
+  const existing = doc.getElementById(SUMMARY_ID);
+  const box = existing ?? doc.createElement('div');
+  if (!existing) {
+    box.id = SUMMARY_ID;
+    box.className = 'issuec-summary';
+    anchor.insertAdjacentElement('beforebegin', box);
+  }
+  box.textContent = '';
+
+  const counts: Record<string, number> = {};
+  let spam = 0;
+  const urgent: SummaryInput[] = [];
+  for (const item of items) {
+    if (item.card.isSpam) {
+      spam++;
+      continue;
+    }
+    const sev = item.card.verdict?.severity;
+    if (sev) {
+      counts[sev] = (counts[sev] ?? 0) + 1;
+      if (sev === 'critical' || sev === 'high') urgent.push(item);
+    }
+  }
+
+  const head = doc.createElement('div');
+  head.className = 'issuec-summary-head';
+
+  const label = doc.createElement('span');
+  label.textContent = `本页 ${items.length} 条已分析`;
+  head.appendChild(label);
+
+  for (const sev of SEVERITY_ORDER) {
+    const n = counts[sev];
+    if (!n) continue;
+    const chip = doc.createElement('span');
+    chip.className = 'issuec-summary-count';
+    const dot = doc.createElement('span');
+    dot.className = 'issuec-summary-dot';
+    dot.style.background = severityColor(sev);
+    chip.appendChild(dot);
+    chip.appendChild(doc.createTextNode(`${SEVERITY_TEXT[sev] ?? sev} ${n}`));
+    head.appendChild(chip);
+  }
+
+  if (spam) {
+    const s = doc.createElement('span');
+    s.className = 'issuec-summary-empty';
+    s.textContent = `推广 ${spam}`;
+    head.appendChild(s);
+  }
+
+  box.appendChild(head);
+
+  // 最急的三条：给出可点击直达链接，用户不必自己找
+  if (urgent.length) {
+    urgent.sort((a, b) => {
+      const rank = (c: TriageCard) => SEVERITY_ORDER.indexOf(c.verdict?.severity ?? 'low');
+      return rank(a.card) - rank(b.card);
+    });
+    const top = doc.createElement('div');
+    top.className = 'issuec-summary-top';
+    for (const item of urgent.slice(0, 3)) {
+      const a = doc.createElement('a');
+      a.className = 'issuec-summary-item';
+      a.href = `https://github.com/${item.key.owner}/${item.key.repo}/issues/${item.key.number}`;
+      a.textContent = `#${item.key.number} ${item.card.verdict?.oneLiner || item.title}`;
+      top.appendChild(a);
+    }
+    box.appendChild(top);
+  }
+}
+
+/** 移除摘要条（离开列表页时调用） */
+export function clearListSummary(doc: Document): void {
+  doc.getElementById(SUMMARY_ID)?.remove();
 }

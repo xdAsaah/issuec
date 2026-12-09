@@ -9,13 +9,22 @@ import type { IssueKey, TriageCard } from '@shared/types';
 
 import { issueKeyToString } from '@shared/types';
 
+/**
+ * 去重键包含「完整度」（ADR-034）。
+ *
+ * 列表页预取跑的是轻量分诊，详情页要的是完整分诊。若共用同一个键，
+ * 用户在列表预取进行中点开某条 issue，会拿到那个轻量结果——
+ * 没有根因、没有位置，正是详情页最需要的东西。
+ * 因此把 light/full 纳入键，两种请求各自合并、互不串味。
+ */
 const inflight = new Map<string, Promise<TriageCard>>();
 
 export function dedupeTriage(
   key: IssueKey,
-  run: () => Promise<TriageCard>
+  run: () => Promise<TriageCard>,
+  scope: 'light' | 'full' = 'full'
 ): Promise<TriageCard> {
-  const id = issueKeyToString(key);
+  const id = `${issueKeyToString(key)}:${scope}`;
   const existing = inflight.get(id);
   if (existing) return existing;
 

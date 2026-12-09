@@ -88,9 +88,20 @@ describe('撤销有效期（ADR-019 护栏 4）', () => {
       targetId: 'L_1',
       executedAt: Date.now(),
     };
-    const err = await undoAction(undo, 'token').catch((e: unknown) => e);
-    // 断言的是「没有被有效期逻辑拦下」：真实请求会因 token 无效而失败，
-    // 但那条错误的文案是 GitHub 的 AUTH_REQUIRED，不是我们自己的撤销过期提示。
-    expect((err as Error).message).toContain('GitHub');
+    // 断言的是「没有被有效期逻辑拦下」，而不是真实网络行为。
+    // 原实现依赖真实请求打到 GitHub 拿 401——离线或沙箱环境下会变成
+    // 「fetch failed」，测试变得不确定。改为 mock 401，让断言确定。
+    const originalFetch = globalThis.fetch;
+    globalThis.fetch = (async () =>
+      new Response(JSON.stringify({ message: 'Bad credentials' }), {
+        status: 401,
+      })) as typeof fetch;
+    try {
+      const err = await undoAction(undo, 'token').catch((e: unknown) => e);
+      // 走到网络层后拿到的是 GitHub 鉴权错误，不是我们自己的撤销过期提示
+      expect((err as Error).message).toContain('GitHub');
+    } finally {
+      globalThis.fetch = originalFetch;
+    }
   });
 });

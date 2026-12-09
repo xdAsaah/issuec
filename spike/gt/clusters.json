@@ -3,8 +3,8 @@
   "repo": "KKKKhazix/agent-autoloop",
   "annotatedAt": "2026-12-06",
   "clusters": [
-    { "id": "A", "type": "related", "topic": "UTF-16 截断切掉半个字符", "members": [348, 360, 372, 375] },
-    { "id": "B", "type": "related", "topic": "来源事件 id 被内部 id（timer/card）顶替", "members": [320, 332, 338] },
+    { "id": "A", "type": "duplicate", "topic": "UTF-16 截断切掉半个字符", "members": [348, 360, 372, 375] },
+    { "id": "B", "type": "duplicate", "topic": "来源事件 id 被内部 id（timer/card）顶替", "members": [320, 332, 338] },
     { "id": "C", "type": "related", "topic": "找不到 Agent 程序（PATH / 负缓存）", "members": [269, 346, 386] },
     { "id": "D", "type": "related", "topic": "停止/unknown 状态机", "members": [394, 398, 405] },
     { "id": "E", "type": "related", "topic": "Windows 上测试偶发失败", "members": [190, 194, 218] },
@@ -18,7 +18,7 @@
     { "id": "M", "type": "related", "topic": "接入新 Agent / 执行后端", "members": [24, 192, 285, 323] },
     { "id": "O", "type": "related", "topic": "飞书通道", "members": [226, 260, 335] },
     { "id": "P", "type": "related", "topic": "Windows 服务安装/更新", "members": [173, 185, 208] },
-    { "id": "Q", "type": "related", "topic": "改规则字段后旧值仍生效", "members": [362, 363] },
+    { "id": "Q", "type": "duplicate", "topic": "改规则字段后旧值仍生效", "members": [362, 363] },
     { "id": "R", "type": "related", "topic": "status / doctor 展示", "members": [184, 230, 290] }
   ]
 }

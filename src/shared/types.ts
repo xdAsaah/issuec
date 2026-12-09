@@ -99,6 +99,103 @@ export const OwnerSuggestionSchema = z.object({
 });
 export type OwnerSuggestion = z.infer<typeof OwnerSuggestionSchema>;
 
+// ---------- 规则层分析（喂给模型的本地结论，ADR-026） ----------
+
+/**
+ * 本地已算出的分析信号。
+ *
+ * 存在意义：这些结论规则层本来就算过（类型先验、垃圾信号、报错信号、代码路径），
+ * 但此前只用于内部逻辑，从未告诉模型。结果是模型每次从零判断，
+ * 出现「规则层已看出是推广贴，模型仍判成 question」这类倒退。
+ *
+ * 把它显式传给模型，让它在此基础上确认或推翻，而不是重新发现。
+ */
+export const LocalSignalsSchema = z.object({
+  typePrior: z.object({
+    type: IssueTypeSchema,
+    confidence: z.number().min(0).max(1),
+    source: z.enum(['label', 'title', 'none']),
+    matched: z.string().nullable(),
+  }),
+  /** 垃圾信号命中项，仅作参考，最终由模型判断 */
+  spamSignals: z.array(z.string()),
+  errorSignals: z.array(z.string()),
+  paths: z.array(z.string()),
+  identifiers: z.array(z.string()),
+});
+export type LocalSignals = z.infer<typeof LocalSignalsSchema>;
+
+// ---------- 分诊报告（ADR-027） ----------
+
+/**
+ * 模型给出的代码位置。
+ *
+ * `raw` 是模型原始写法（如 `worker/agents.ts:92`），其余字段由本地解析填充。
+ * 关键约束：`inIssueText` 为 false 的条目**不得展示**——
+ * 实测模型会编造原文中不存在的行号（#21 的 3 个位置有 2 个是编的），
+ * 校验不通过就必须丢弃，否则等于把幻觉当证据。
+ */
+export const CodeLocationSchema = z.object({
+  /** 模型原始写法，用于展示与追溯 */
+  raw: z.string().min(1),
+  /** 解析出的文件路径 */
+  path: z.string().min(1),
+  /** 解析出的行号；无行号时为 null */
+  line: z.number().int().positive().nullable(),
+  /** 该位置是否能在 issue 原文中找到（闸①：不过则丢弃） */
+  inIssueText: z.boolean(),
+  /**
+   * 从仓库取回的真实代码行（闸③）。
+   * null 表示未取回或取回失败——不阻断展示，但 UI 不展示代码片段。
+   */
+  code: z.string().nullable(),
+});
+export type CodeLocation = z.infer<typeof CodeLocationSchema>;
+
+export const SeveritySchema = z.enum(['critical', 'high', 'medium', 'low']);
+export type Severity = z.infer<typeof SeveritySchema>;
+
+/**
+ * 轻量结论（ADR-034）。
+ *
+ * 与 `report` 的分工：report 是详情页的完整分析（根因/位置/下一步），
+ * 需要额外的模型调用与文件取码，一条要几秒；
+ * verdict 只回答列表页最关心的两件事——「多急」「大概是什么事」。
+ *
+ * 它由**分诊调用**一并产出，不额外花钱，因此列表页可以对整页 30 条都跑，
+ * 而 report 只在打开详情页时生成。
+ */
+export const VerdictSchema = z.object({
+  severity: SeveritySchema,
+  /** 严重度依据：必须说具体影响面，不得是「影响用户体验」这类空话 */
+  severityReason: z.string(),
+  /** 一句话结论，给列表页扫读用，不照抄标题 */
+  oneLiner: z.string(),
+});
+export type Verdict = z.infer<typeof VerdictSchema>;
+
+/**
+ * 报告式分诊结论（ADR-027）。
+ *
+ * 与 TriageCard 其余字段的分工：
+ * - duplicates / quality / evidence 是 L1 事实，本地算出，模型不参与
+ * - report 是 L2 推断，模型生成，UI 必须标注「推断」
+ * - report.locations 是 L3 引用，模型产出但经本地校验
+ */
+export const IssueReportSchema = z.object({
+  /** 一句话摘要：这条 issue 在要什么 */
+  summary: z.string().min(1),
+  /** 根因推断。线索不足时应为「线索不足」，不得强行编造 */
+  rootCause: z.string().min(1),
+  /** 涉及位置，已过原文校验 */
+  locations: z.array(CodeLocationSchema),
+  severity: SeveritySchema,
+  severityReason: z.string().min(1),
+  /** 建议下一步，最多 3 条 */
+  nextSteps: z.array(z.string().min(1)).max(3),
+});
+export type IssueReport = z.infer<typeof IssueReportSchema>;
+
 // ---------- 质量评分 ----------
 
 export const QualityDeductionSchema = z.object({
@@ -108,10 +205,19 @@ export const QualityDeductionSchema = z.object({
 });
 export type QualityDeduction = z.infer<typeof QualityDeductionSchema>;
 
+/**
+ * 信息完整度（ADR-028）。
+ *
+ * 原设计带一个 0–100 的 `score`，实测 95 条真实 issue 的分布是
+ * min 45 / p25 90 / p50 100 / p75 100 —— 一半以上满分，**完全没有区分度**。
+ * 根因：它只检测「模板字段填了没」，而稍认真的 issue 基本都会填。
+ * 一个恒定接近 100 的数字不但没信息量，还会让用户以为「这条 issue 质量很好」。
+ *
+ * 因此删除分数，只保留 `gaps`（缺什么信息）——那才是可行动的部分。
+ * `deductions` 一并删除：它只是分数的分解，没有分数就没有意义。
+ */
 export const QualitySchema = z.object({
-  score: z.number().int().min(0).max(100),
   gaps: z.array(GapItemSchema),
-  deductions: z.array(QualityDeductionSchema),
 });
 export type Quality = z.infer<typeof QualitySchema>;
 
@@ -141,12 +247,51 @@ export const TriageCardSchema = z.object({
   type: z.object({
     value: IssueTypeSchema,
     confidence: z.number().min(0).max(1),
+    /**
+     * 为什么判成这个类型（ADR-030）。
+     *
+     * 模型一直在写这个字段，但此前没进契约、UI 也从不展示——
+     * 用户最想知道「凭什么说是 bug」，答案被白白丢掉。
+     * 默认空串保证旧缓存可反序列化。
+     */
+    rationale: z.string().default(''),
   }),
   quality: QualitySchema,
   duplicates: z.array(DuplicateCandidateSchema),
   owners: z.array(OwnerSuggestionSchema),
   actions: z.array(SuggestedActionSchema),
   evidence: z.array(EvidenceSchema),
+  /**
+   * 是否推广/垃圾内容（ADR-026）。
+   *
+   * 与 type 正交：垃圾不是一种 issue 类型，而是「这条内容是否值得处理」的判断。
+   * 由模型给出（规则信号仅作输入参考），避免规则误伤真实技术讨论。
+   * 默认 false 保证旧缓存仍可反序列化。
+   */
+  isSpam: z.boolean().default(false),
+  /** 判为垃圾时的理由，供 UI 解释；非垃圾为空串 */
+  spamReason: z.string().default(''),
+  /**
+   * 报告式结论（ADR-027）。
+   * null 表示报告生成失败——此时卡片仍可用，UI 回落到六区块视图。
+   * 默认 null 保证旧缓存可反序列化。
+   */
+  report: IssueReportSchema.nullable().default(null),
+  /**
+   * 轻量结论（ADR-034）：严重度 + 一句话。
+   *
+   * 列表页只跑轻量分诊，产出这个字段而不产出 report；
+   * 打开详情页后再补完整报告。null 表示模型没给（降级为只显示类型）。
+   */
+  verdict: VerdictSchema.nullable().default(null),
+  /**
+   * 卡片完整度（ADR-034）。
+   *
+   * `light` 表示只跑过轻量分诊（列表页预取），report 必然为 null，
+   * 详情页需要补跑一次完整分诊才能拿到根因/位置/下一步。
+   * 缓存据此判断「命中后是否要升级」，而不是把轻量卡片当完整结果直接用。
+   */
+  detailLevel: z.enum(['light', 'full']).default('full'),
   model: z.object({
     provider: ModelProviderSchema,
     name: z.string(),

@@ -145,6 +145,56 @@ export async function searchSimilarIssues(
   return parseSearchResponse(raw, key.number);
 }
 
+/**
+ * 取仓库文件内容（ADR-027 闸③）。
+ *
+ * 用 contents API 的 raw 媒体类型，而不是 raw.githubusercontent.com：
+ * 后者不在 host_permissions 里，引入它等于为一个增强功能多要一项站点权限。
+ * contents API 已经在 api.github.com 权限范围内。
+ *
+ * 返回 null 表示「取不到」而非抛错——文件可能已被删除、改名、
+ * 是二进制文件，或路径本身就是模型写错的。这些都不应让整份报告作废。
+ */
+export async function fetchFileContent(
+  key: IssueKey,
+  path: string,
+  opts: RequestOptions
+): Promise<string | null> {
+  const encoded = path
+    .split('/')
+    .map((seg) => encodeURIComponent(seg))
+    .join('/');
+  const url = `https://api.github.com/repos/${key.owner}/${key.repo}/contents/${encoded}`;
+
+  let res: Response;
+  try {
+    res = await fetch(url, {
+      headers: {
+        Authorization: `Bearer ${opts.token}`,
+        Accept: 'application/vnd.github.raw',
+        'X-GitHub-Api-Version': '2022-11-28',
+      },
+      ...(opts.signal ? { signal: opts.signal } : {}),
+    });
+  } catch (e) {
+    const failure = classifyNetworkError(e);
+    throw new GithubError(failure.code as ErrorCode, failure.message);
+  }
+
+  // 401 是致命的：token 有问题，继续取其他文件只会全错
+  if (res.status === 401) {
+    throw new GithubError(ERROR_CODES.AUTH_REQUIRED, 'GitHub token 无效或已过期，请重新连接');
+  }
+  // 其余非 200（404 / 403 / 422）都视为「这个文件取不到」，不阻断流程
+  if (!res.ok) return null;
+
+  const text = await res.text();
+  // 简单防二进制：出现 NUL 字节就当作不可展示
+  if (text.includes('\u0000')) return null;
+  // 超大文件截断，避免把几 MB 的文件塞进内存
+  return text.length > 200_000 ? text.slice(0, 200_000) : text;
+}
+
 // ---------- 写操作（ADR-019） ----------
 
 /**

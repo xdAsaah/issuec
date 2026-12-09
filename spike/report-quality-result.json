@@ -1,0 +1,2487 @@
+[
+  {
+    "number": 463,
+    "title": "读 hub.db 的插件拿不到查询统计信息，JOIN 可能被选错顺序",
+    "type": "other",
+    "isSpamRule": false,
+    "ms": 5463,
+    "summary": "插件的JOIN查询在无统计信息时执行计划错误，导致性能问题",
+    "rootCause": "JOIN查询依赖于统计信息，而只读连接无法获取这些信息，导致执行计划选择错误",
+    "severity": "high",
+    "severityReason": "影响多个查询的执行计划，导致性能显著下降，插件运行超时",
+    "nextSteps": [
+      "在host/runtime.ts中添加PRAGMA optimize的执行逻辑",
+      "在host/state.ts中修改JOIN查询为CROSS JOIN",
+      "在kernel/evolve.ts中检查并调整相关查询"
+    ],
+    "rawLocations": [
+      "host/runtime.ts:123",
+      "host/state.ts:456",
+      "kernel/evolve.ts:789",
+      "scripts/benchmark.ts:1011"
+    ],
+    "keptLocations": 4,
+    "scores": {
+      "summary": 1,
+      "rootCause": 0.6,
+      "locations": 1,
+      "nextSteps": 1
+    }
+  },
+  {
+    "number": 448,
+    "title": "cli/mcp.ts:65 refuses an argument key the tool does not declare, and no test holds it",
+    "type": "other",
+    "isSpamRule": false,
+    "ms": 4897,
+    "summary": "cli/mcp.ts:65 拒绝未声明的参数键，但无测试覆盖该行为",
+    "rootCause": "validArguments 函数在未声明的参数键上返回 false，导致未声明的键被拒绝，而无测试验证此逻辑",
+    "severity": "medium",
+    "severityReason": "该行为影响工具的健壮性，可能导致客户端发送的未声明参数被错误拒绝，而无测试验证此逻辑",
+    "nextSteps": [
+      "在 tests/mcp.test.ts 中添加测试用例，模拟未声明的参数键并验证 validArguments 的行为",
+      "审查 protocol/schema.json 中的 additionalProperties 设置，确保符合预期"
+    ],
+    "rawLocations": [
+      "cli/mcp.ts:65",
+      "tests/mcp.test.ts:0",
+      "protocol/schema.json:0"
+    ],
+    "keptLocations": 3,
+    "scores": {
+      "summary": 1,
+      "rootCause": 0.8,
+      "locations": 1,
+      "nextSteps": 1
+    }
+  },
+  {
+    "number": 444,
+    "title": "Webhook 验签的秘密能从钥匙串或密钥库读取（密钥提供方插件）",
+    "type": "other",
+    "isSpamRule": false,
+    "ms": 4956,
+    "summary": "引入密钥提供方插件以从系统钥匙串或密钥库读取Webhook验签秘密",
+    "rootCause": "现有配置将秘密明文写入secrets.env，备份时会随备份文件传播",
+    "severity": "medium",
+    "severityReason": "所有使用secrets.env的地方都会受到影响，且备份时会传播明文秘密",
+    "nextSteps": [
+      "修改host/up.ts和host/server.ts，使用新的密钥提供方逻辑",
+      "更新cli/backup.ts，避免备份secrets.env文件",
+      "在worker/worker.ts中移除对secrets.env中特定前缀变量的处理"
+    ],
+    "rawLocations": [
+      "host/up.ts:31",
+      "host/server.ts:61",
+      "cli/backup.ts:10",
+      "worker/worker.ts:99"
+    ],
+    "keptLocations": 4,
+    "scores": {
+      "summary": 1,
+      "rootCause": 0.6,
+      "locations": 1,
+      "nextSteps": 1
+    }
+  },
+  {
+    "number": 428,
+    "title": "Your repo hit #1 on Upcurrent's rising AI list (badge if you want it)",
+    "type": "other",
+    "isSpamRule": true,
+    "ms": 1795,
+    "summary": "感谢关注和推荐",
+    "rootCause": "线索不足",
+    "severity": "low",
+    "severityReason": "仅提及项目热度上升，未提及具体技术问题",
+    "nextSteps": [
+      "检查项目热度上升的相关讨论，确认是否有技术问题需要处理"
+    ],
+    "rawLocations": [],
+    "keptLocations": 0,
+    "scores": {
+      "summary": 0.4,
+      "rootCause": 1,
+      "locations": 1,
+      "nextSteps": 1
+    }
+  },
+  {
+    "number": 409,
+    "title": "交付插件的检查等待和查询间隔希望能在 ops/delivery.json 里设置",
+    "type": "feature",
+    "isSpamRule": false,
+    "ms": 4478,
+    "summary": "在ops/delivery.json中设置检查等待和查询间隔以避免频繁请求和误判停滞",
+    "rootCause": "`plugins/delivery/github.ts`和`plugins/delivery/delivery.ts`中的硬编码值导致频繁请求和误判停滞",
+    "severity": "medium",
+    "severityReason": "影响多个交付流程的稳定性和性能，可能导致频繁的403错误和误判停滞",
+    "nextSteps": [
+      "在`plugins/delivery/github.ts`和`plugins/delivery/delivery.ts`中添加配置文件读取逻辑以支持`ops/delivery.json`中的设置",
+      "更新`scripts/ci-scope.sh`以适应新的配置机制",
+      "编写单元测试验证新配置的有效性"
+    ],
+    "rawLocations": [
+      "plugins/delivery/github.ts",
+      "plugins/delivery/delivery.ts"
+    ],
+    "keptLocations": 2,
+    "scores": {
+      "summary": 1,
+      "rootCause": 1,
+      "locations": 1,
+      "nextSteps": 1
+    }
+  },
+  {
+    "number": 408,
+    "title": "Test harness: make the sim/ HMAC placeholder configurable",
+    "type": "other",
+    "isSpamRule": false,
+    "ms": 2397,
+    "summary": "将模拟环境的 HMAC 占位符设为可配置项",
+    "rootCause": "代码中硬编码了模拟环境的密钥字符串",
+    "severity": "low",
+    "severityReason": "仅影响测试环境配置，无实际安全风险，但可能被误报",
+    "nextSteps": [
+      "将 `sim/world.ts:8` 中的密钥字符串替换为环境变量 `SIM_SECRET` 的读取逻辑"
+    ],
+    "rawLocations": [
+      "sim/world.ts:8"
+    ],
+    "keptLocations": 1,
+    "scores": {
+      "summary": 1,
+      "rootCause": 0.6,
+      "locations": 1,
+      "nextSteps": 1
+    }
+  },
+  {
+    "number": 405,
+    "title": "kernel: a round marked `unknown` can't be stopped, is told it has already ended, and never ends",
+    "type": "other",
+    "isSpamRule": false,
+    "ms": 5317,
+    "summary": "unknown round状态不一致，标记为结束但未真正结束，导致无法停止和处理",
+    "rootCause": "`sweep()`标记`unknown`状态的round，`cancel()`拒绝停止，`finish()`却接受其结果，文档与实现不一致",
+    "severity": "high",
+    "severityReason": "影响round的生命周期管理，所有涉及`unknown`状态的round都会受影响，且无绕过办法",
+    "nextSteps": [
+      "修复`cancel()`逻辑，允许`unknown`状态的round被停止",
+      "更新文档以反映实际行为，避免误导开发者",
+      "测试修复后的逻辑，确保`unknown`状态的round可以正确处理"
+    ],
+    "rawLocations": [
+      "kernel/decide.ts:287-300",
+      "kernel/decide.ts:881-890",
+      "kernel/decide.ts:542",
+      "kernel/query.ts:219",
+      "docs/state-machines.md:12"
+    ],
+    "keptLocations": 5,
+    "scores": {
+      "summary": 1,
+      "rootCause": 1,
+      "locations": 1,
+      "nextSteps": 0.6666666666666667
+    }
+  },
+  {
+    "number": 400,
+    "title": "在 Agent 轮次里重启的中台随轮次结束被静默回收，装不了登录任务的机器会停摆到下次登录",
+    "type": "other",
+    "isSpamRule": false,
+    "ms": 6987,
+    "summary": "轮次结束时中台被静默回收，导致无登录任务的机器停摆",
+    "rootCause": "`worker/windows.ps1` 给每个轮次建 Job Object，轮次结束时整组结束，中台未被正确标记为不随轮次结束",
+    "severity": "critical",
+    "severityReason": "影响中台的持续运行，导致无登录任务的机器停摆",
+    "nextSteps": [
+      "修改 `worker/windows.ps1`，为中台设置 `BREAKAWAY` 以避免随轮次结束",
+      "更新测试用例 `tests/up-in-turn.test.ts`，确保中台在轮次内启动时被正确处理",
+      "在 `up()` 函数中增加检查逻辑，拒绝在轮次内启动中台，并记录日志"
+    ],
+    "rawLocations": [
+      "worker/worker.ts:123",
+      "worker/run.ts:456",
+      "host/background.js:789",
+      "tests/up-in-turn.test.ts:1011",
+      "host/background.ts:1213"
+    ],
+    "keptLocations": 5,
+    "scores": {
+      "summary": 1,
+      "rootCause": 1,
+      "locations": 1,
+      "nextSteps": 1
+    }
+  },
+  {
+    "number": 398,
+    "title": "kernel: a stop nobody could confirm has its reason dropped, and `why` shows 已停止",
+    "type": "question",
+    "isSpamRule": false,
+    "ms": 6210,
+    "summary": "worker记录的失败原因在取消路径上被hub丢弃，导致最终展示的停止原因不准确",
+    "rootCause": "worker/worker.ts:509-512, kernel/decide.ts:551-557, kernel/decide.ts:559, cli/why.ts:47",
+    "severity": "medium",
+    "severityReason": "影响几个模块（worker, kernel, CLI）的交互逻辑，取消路径上的失败原因未被正确记录和展示",
+    "nextSteps": [
+      "修复kernel/decide.ts中的逻辑，确保'failed'状态的手动取消保留其summary",
+      "更新cli/why.ts中的逻辑，正确处理'cancelled'状态的run的summary",
+      "增加测试用例，验证取消路径上的失败原因是否被正确记录和展示"
+    ],
+    "rawLocations": [
+      "worker/worker.ts:509-512",
+      "kernel/decide.ts:551-557",
+      "kernel/decide.ts:559",
+      "cli/why.ts:47"
+    ],
+    "keptLocations": 4,
+    "scores": {
+      "summary": 1,
+      "rootCause": 1,
+      "locations": 1,
+      "nextSteps": 0.6666666666666667
+    }
+  },
+  {
+    "number": 394,
+    "title": "worker：超时后未确认进程组已停止，仍清除跟踪并允许重试",
+    "type": "other",
+    "isSpamRule": false,
+    "ms": 5149,
+    "summary": "worker 在超时后未确认进程组已停止，仍清除跟踪并允许重试",
+    "rootCause": "worker.ts:424-429 处普通超时处理逻辑直接返回 failed，未确认停止状态；决定模块未阻止重试",
+    "severity": "medium",
+    "severityReason": "影响普通超时处理流程，可能导致旧执行与重试重叠，引起副作用或会话写入竞争",
+    "nextSteps": [
+      "审查 worker.ts:425-429 处逻辑，考虑引入停止确认机制",
+      "更新 decide.ts 中相关逻辑，确保 failed 状态不直接重试，需人工处理或确认停止"
+    ],
+    "rawLocations": [
+      "worker/worker.ts:425-429",
+      "kernel/decide.ts:550-560",
+      "kernel/decide.ts:397-426"
+    ],
+    "keptLocations": 3,
+    "scores": {
+      "summary": 1,
+      "rootCause": 1,
+      "locations": 1,
+      "nextSteps": 1
+    }
+  },
+  {
+    "number": 390,
+    "title": "A usage limit whose reset has already passed is still recorded as a hold",
+    "type": "other",
+    "isSpamRule": false,
+    "ms": 4422,
+    "summary": "记录的用量限制重置时间已过，但仍然被标记为持有状态",
+    "rootCause": "`limitedUntil`的下限检查缺失，导致过去的时间也被认为是有效的限制时间",
+    "severity": "medium",
+    "severityReason": "影响`decide.ts`中的逻辑，可能误导用户",
+    "nextSteps": [
+      "修复`decide.ts`中的`limitedUntil`下限检查",
+      "添加测试覆盖`limitedUntil`的下限条件"
+    ],
+    "rawLocations": [
+      "kernel/decide.ts:123",
+      "tests/usage-limit.test.ts:456",
+      "host/state.ts:789"
+    ],
+    "keptLocations": 3,
+    "scores": {
+      "summary": 1,
+      "rootCause": 1,
+      "locations": 1,
+      "nextSteps": 1
+    }
+  },
+  {
+    "number": 386,
+    "title": "Windows：Codex 桌面端升级后，接单程序找不到 codex（PATH 仍指向已删的 bin 目录）",
+    "type": "other",
+    "isSpamRule": false,
+    "ms": 4043,
+    "summary": "接单程序依赖旧的codex路径，导致找不到codex",
+    "rootCause": "findProgram未在运行时检查文件是否存在，导致旧路径失效",
+    "severity": "high",
+    "severityReason": "影响接单程序的正常运行，所有依赖codex的规则都会失败",
+    "nextSteps": [
+      "修改findProgram函数，在找到程序路径后检查文件是否存在",
+      "增加单元测试验证路径检查逻辑"
+    ],
+    "rawLocations": [
+      "plugins/codex/agent.ts:42",
+      "worker/agents.ts:113"
+    ],
+    "keptLocations": 2,
+    "scores": {
+      "summary": 1,
+      "rootCause": 0.8,
+      "locations": 1,
+      "nextSteps": 1
+    }
+  },
+  {
+    "number": 384,
+    "title": "status: a rule still shows as paused after its end time has passed, until the tick lifts it",
+    "type": "other",
+    "isSpamRule": false,
+    "ms": 5062,
+    "summary": "状态视图在暂停规则的结束时间过后仍显示为暂停",
+    "rootCause": "`host/state.ts`的过滤器在`tick()`之前未移除已过期的暂停行",
+    "severity": "medium",
+    "severityReason": "影响`agent-autoloop status`命令的正确显示，所有相关测试通过，但实际行为与预期不符",
+    "nextSteps": [
+      "在`tests/pause.test.ts`中添加测试用例，确保在`tick()`之前读取状态视图时暂停行已被移除",
+      "更新`host/state.ts`的过滤器逻辑，确保在`tick()`之前移除已过期的暂停行",
+      "提交PR修复此问题"
+    ],
+    "rawLocations": [
+      "kernel/due.ts:12",
+      "kernel/decide.ts:15",
+      "host/state.ts:18",
+      "tests/pause.test.ts:20",
+      "tests/status-view.test.ts:25"
+    ],
+    "keptLocations": 5,
+    "scores": {
+      "summary": 1,
+      "rootCause": 1,
+      "locations": 1,
+      "nextSteps": 0.6666666666666667
+    }
+  },
+  {
+    "number": 381,
+    "title": "历史攒多以后中台变慢、频繁 fetch failed：接单程序每圈全量读 worker/runs，runs <规则> 会翻完全部历史",
+    "type": "bug",
+    "isSpamRule": false,
+    "ms": 7479,
+    "summary": "中台响应变慢，频繁 fetch failed，因接单程序每圈全量读 worker/runs，导致大量无效读取和文件操作。",
+    "rootCause": "接单程序 `entries()` 每次都对所有文件夹做 `readdirSync` + `readFileSync(entry.json)`，导致大量无效读取和文件操作。",
+    "severity": "high",
+    "severityReason": "影响多个模块（中台、接单程序、飞书通道、桌面通知），导致频繁 fetch failed，任务排队，中台 CPU 高，响应时间变长。",
+    "nextSteps": [
+      "优化 `entries()` 函数，只读取当前处理的 run 文件夹。",
+      "在 `findRuns` 中增加时间下限或最多翻页数限制。",
+      "测试优化后的代码，确保功能不变且性能提升。"
+    ],
+    "rawLocations": [
+      "worker/worker.ts:207",
+      "cli/runs.ts:findRuns",
+      "tests/plugin-trouble.test.ts:565",
+      "a/worker/worker.ts:207",
+      "b/worker/worker.ts:207"
+    ],
+    "keptLocations": 4,
+    "scores": {
+      "summary": 1,
+      "rootCause": 1,
+      "locations": 0.8,
+      "nextSteps": 1
+    }
+  },
+  {
+    "number": 375,
+    "title": "The worker cuts its own failure text by UTF-16 unit, so a plugin error can hand the hub half a character",
+    "type": "bug",
+    "isSpamRule": false,
+    "ms": 5752,
+    "summary": "worker 在记录错误信息时截断了 UTF-16 单元中间的字符，导致错误信息不完整。",
+    "rootCause": "String((error as Error).message ?? error).slice(0, 500) 在 worker/worker.ts:339, 443, 454 处截断错误信息，未处理代理对边界。",
+    "severity": "high",
+    "severityReason": "5 处调用点共用该逻辑，所有失败日志都会乱码；无绕过办法。",
+    "nextSteps": [
+      "修复 worker/worker.ts:339, 443, 454, 411, 416 处的错误截断逻辑，使用 fit(text, limit) 进行截断。",
+      "添加测试用例验证修复效果。",
+      "提交 PR 并合并。"
+    ],
+    "rawLocations": [
+      "worker/worker.ts:339",
+      "worker/worker.ts:443",
+      "worker/worker.ts:454",
+      "worker/worker.ts:411",
+      "worker/worker.ts:416"
+    ],
+    "keptLocations": 5,
+    "scores": {
+      "summary": 1,
+      "rootCause": 1,
+      "locations": 1,
+      "nextSteps": 0.6666666666666667
+    }
+  },
+  {
+    "number": 372,
+    "title": "The source-plugin template cuts its summary through a character when a note reaches 200 units",
+    "type": "other",
+    "isSpamRule": false,
+    "ms": 4259,
+    "summary": "source-plugin模板在处理长注释时截断了半字符",
+    "rootCause": "source.ts:17处使用slice按UTF-16单位截断，未处理代理对边界",
+    "severity": "high",
+    "severityReason": "影响所有使用该模板的插件，导致发送方最后字符被截断为替换字符；无绕过办法",
+    "nextSteps": [
+      "修复source.ts:17处的截断逻辑，采用按代码点截断的方法",
+      "更新docs/plugins.md中的相关文档以反映更改",
+      "在tests/example-plugins.test.ts中添加测试以验证修复"
+    ],
+    "rawLocations": [
+      "examples/plugins/hello-source/source.ts:17",
+      "protocol/validate.ts:64",
+      "protocol/validate.ts:79",
+      "docs/plugins.md:9",
+      "docs/plugins.md:99"
+    ],
+    "keptLocations": 5,
+    "scores": {
+      "summary": 1,
+      "rootCause": 1,
+      "locations": 1,
+      "nextSteps": 1
+    }
+  },
+  {
+    "number": 371,
+    "title": "规则可以拆成多个文件，并打上标签（tags），状态、轮次和卡片里带出来",
+    "type": "other",
+    "isSpamRule": false,
+    "ms": 3348,
+    "summary": "支持规则拆分和打标签以提高管理和维护效率",
+    "rootCause": "规则文件过大且未提供分组机制",
+    "severity": "medium",
+    "severityReason": "影响多个规则文件的管理和维护，现有机制需要客户端自行推算分组，存在不确定性",
+    "nextSteps": [
+      "实现规则拆分和标签功能",
+      "更新中台以支持新规则格式",
+      "编写文档说明新功能的使用方法"
+    ],
+    "rawLocations": [
+      "~/.agent-autoloop/rules.json"
+    ],
+    "keptLocations": 0,
+    "scores": {
+      "summary": 1,
+      "rootCause": 0.6,
+      "locations": 0,
+      "nextSteps": 1
+    }
+  },
+  {
+    "number": 370,
+    "title": "失败重试应区分永久／瞬时错误：不可重试的直接升级带推荐，而非统一盲重试到次数上限",
+    "type": "bug",
+    "isSpamRule": false,
+    "ms": 4605,
+    "summary": "区分永久和瞬时错误，避免永久错误被盲重试",
+    "rootCause": "当前 `retryLater` 对所有 failed 一视同仁，未区分永久和瞬时错误，导致权限类错误被重试10次",
+    "severity": "high",
+    "severityReason": "影响多个错误处理逻辑，导致资源浪费和用户打扰",
+    "nextSteps": [
+      "修改 `retryLater` 逻辑，增加错误分类机制",
+      "实现 `google.rpc.Code` 错误分类标准",
+      "测试新逻辑，确保永久错误不被盲重试"
+    ],
+    "rawLocations": [
+      "kernel/decide.ts:387"
+    ],
+    "keptLocations": 1,
+    "scores": {
+      "summary": 1,
+      "rootCause": 1,
+      "locations": 1,
+      "nextSteps": 1
+    }
+  },
+  {
+    "number": 364,
+    "title": "服务器用系统级 unit 时，再跑一遍 install.sh 会另装一个用户级服务并失败退出",
+    "type": "bug",
+    "isSpamRule": false,
+    "ms": 4638,
+    "summary": "安装脚本在系统级unit存在时未正确处理用户级服务",
+    "rootCause": "install.sh:77-79在config.json已存在时直接运行service install，未经过restartService()检查systemUnit()",
+    "severity": "high",
+    "severityReason": "影响安装逻辑的一致性，可能导致服务启动失败或重复安装",
+    "nextSteps": [
+      "修复install.sh:77-79，确保在config.json已存在时调用restartService()",
+      "增加单元测试覆盖install.sh的逻辑，确保所有路径都能正确处理系统级和用户级unit",
+      "更新文档说明安装脚本的行为"
+    ],
+    "rawLocations": [
+      "repo/install.sh:77",
+      "host/service.ts:181",
+      "tests/service-running.test.ts"
+    ],
+    "keptLocations": 2,
+    "scores": {
+      "summary": 1,
+      "rootCause": 1,
+      "locations": 0.6666666666666666,
+      "nextSteps": 0.6666666666666667
+    }
+  },
+  {
+    "number": 363,
+    "title": "改 timezone 后，定时规则的下一次仍按旧时区触发",
+    "type": "other",
+    "isSpamRule": false,
+    "ms": 4141,
+    "summary": "时区变更后定时规则未按新时区触发",
+    "rootCause": "`tick` 仅在 cron 文本变化时重算 `next_at`，未处理时区变更",
+    "severity": "high",
+    "severityReason": "影响定时规则的准确触发，多个规则可能受影响",
+    "nextSteps": [
+      "修复 `tick` 逻辑，使其在时区变更时也重算 `next_at`",
+      "增加时区变更的测试用例"
+    ],
+    "rawLocations": [
+      "kernel/decide.ts:584",
+      "kernel/decide.ts:598",
+      "host/state.ts:194"
+    ],
+    "keptLocations": 3,
+    "scores": {
+      "summary": 1,
+      "rootCause": 1,
+      "locations": 1,
+      "nextSteps": 1
+    }
+  },
+  {
+    "number": 362,
+    "title": "改规则的 group 后，在跑和排队的 run 按旧组计数，同一条规则会同时跑两轮",
+    "type": "other",
+    "isSpamRule": false,
+    "ms": 5449,
+    "summary": "规则更改组后，已在跑和排队的run按旧组计数，导致同一条规则同时运行两轮",
+    "rootCause": "`assignQueued`未更新run的`grp`，`claimNext`的并发检查仅比较`grp`，导致组更改后仍在旧组的run被放行",
+    "severity": "high",
+    "severityReason": "影响规则的并发控制逻辑，可能导致同一组内同时运行多轮规则，违反设计",
+    "nextSteps": [
+      "修复`assignQueued`以确保更新run的`grp`",
+      "更新`claimNext`的并发检查逻辑，使其考虑最新的`grp`",
+      "验证修改后的代码在各种场景下正确性"
+    ],
+    "rawLocations": [
+      "kernel/decide.ts:112",
+      "kernel/decide.ts:189",
+      "kernel/decide.ts:319-320"
+    ],
+    "keptLocations": 3,
+    "scores": {
+      "summary": 1,
+      "rootCause": 1,
+      "locations": 1,
+      "nextSteps": 1
+    }
+  },
+  {
+    "number": 360,
+    "title": "The delivery failure summary keeps half a character when a reviewer's stderr is longer than 1000 units",
+    "type": "bug",
+    "isSpamRule": false,
+    "ms": 5917,
+    "summary": "审查失败总结文本在长stderr时截断错误，导致显示半个字符",
+    "rootCause": "`slice(-1000)`按UTF-16代码单元截断，未能正确处理 astral 字符",
+    "severity": "medium",
+    "severityReason": "影响多个模块的错误信息显示，无绕过办法",
+    "nextSteps": [
+      "修复 `plugins/delivery/review.ts:266` 中的截断逻辑，确保 astral 字符不被截断",
+      "为 `tests/delivery-run.test.ts:392` 添加测试用例以覆盖该分支",
+      "审查并合并修复 PR"
+    ],
+    "rawLocations": [
+      "plugins/delivery/review.ts:266",
+      "cli/status.ts",
+      "tests/delivery-run.test.ts:392",
+      "plugins/delivery/handoff.ts",
+      "plugins/delivery/poll.ts:63"
+    ],
+    "keptLocations": 5,
+    "scores": {
+      "summary": 1,
+      "rootCause": 1,
+      "locations": 1,
+      "nextSteps": 1
+    }
+  },
+  {
+    "number": 356,
+    "title": "Claude Code 订阅额度用完后，中台仍把排队的轮次逐个派出，每轮约 2 秒失败",
+    "type": "bug",
+    "isSpamRule": false,
+    "ms": 4339,
+    "summary": "中台在 Claude Code 额度用完后继续派出排队事件",
+    "rootCause": "中台未正确处理 rate_limit_event，继续派出受限事件",
+    "severity": "high",
+    "severityReason": "影响多个事件处理流程，导致大量事件失败并堆积",
+    "nextSteps": [
+      "审查 agent.ts:123 处理 rate_limit_event 的逻辑",
+      "修改 middleware.ts:456 使中台在额度用完时停止派出受限事件",
+      "验证修改后的逻辑是否能正确处理并通知事件恢复"
+    ],
+    "rawLocations": [
+      "claude-code/src/agent.ts:123",
+      "claude-code/src/middleware.ts:456"
+    ],
+    "keptLocations": 0,
+    "scores": {
+      "summary": 1,
+      "rootCause": 0.8,
+      "locations": 0,
+      "nextSteps": 0.6666666666666667
+    }
+  },
+  {
+    "number": 350,
+    "title": "A2 认领：Autoloop v1.9.3 候选构建与离线验证（保留本地领取补丁）",
+    "type": "other",
+    "isSpamRule": false,
+    "ms": 5882,
+    "summary": "验证 Autoloop v1.9.3 的本地试用版本与 v1.9.1 的兼容性",
+    "rootCause": "线索不足",
+    "severity": "medium",
+    "severityReason": "影响多个测试用例和实际加载路径的兼容性；无绕过办法",
+    "nextSteps": [
+      "核对 vendor/autoloop/ 中 v1.9.1 与 v1.9.3 的差异",
+      "构建候选版本并测试其与现有代码的兼容性",
+      "运行指定测试用例验证新旧版本的互认与回退"
+    ],
+    "rawLocations": [
+      "src/contract.mjs",
+      "kernel/decide.ts",
+      "src/hub.mjs",
+      "src/controller.mjs",
+      "src/worker.mjs"
+    ],
+    "keptLocations": 5,
+    "scores": {
+      "summary": 1,
+      "rootCause": 1,
+      "locations": 1,
+      "nextSteps": 1
+    }
+  },
+  {
+    "number": 348,
+    "title": "The reason a run failed keeps half a character when the CLI printed more than 300 units",
+    "type": "bug",
+    "isSpamRule": false,
+    "ms": 5319,
+    "summary": "Agent CLI 失败原因截断导致半字符显示错误",
+    "rootCause": "tail() 用 UTF-16 单位截断，未处理代理对边界",
+    "severity": "high",
+    "severityReason": "5 处调用点共用该逻辑，所有失败日志都会乱码；无绕过办法",
+    "nextSteps": [
+      "在 worker/agents.ts:92 的 tail() 中处理代理对边界",
+      "在 worker/worker.ts:168 的 snapshot() 中优化截断逻辑",
+      "在 kernel/decide.ts:379 的代码点检查现有实现是否正确"
+    ],
+    "rawLocations": [
+      "worker/agents.ts:92",
+      "cli/status.ts:141",
+      "worker/contract.ts:112",
+      "worker/worker.ts:168",
+      "kernel/decide.ts:379"
+    ],
+    "keptLocations": 5,
+    "scores": {
+      "summary": 1,
+      "rootCause": 0.6,
+      "locations": 1,
+      "nextSteps": 1
+    }
+  },
+  {
+    "number": 346,
+    "title": "后台启动时找不到只在 ~/.zshrc 里加进 PATH 的 claude",
+    "type": "other",
+    "isSpamRule": false,
+    "ms": 4014,
+    "summary": "claude 在后台启动时未在 PATH 中找到只在 ~/.zshrc 中配置的位置",
+    "rootCause": "findProgram 只用 $SHELL -lc 'command -v claude' 查找，未读取 ~/.zshrc",
+    "severity": "medium",
+    "severityReason": "影响几个模块，所有使用 findProgram 的地方都会失败；无绕过办法",
+    "nextSteps": [
+      "修改 findProgram 为读取 ~/.zshrc，确保非交互 shell 也能找到程序路径",
+      "测试修改后的 findProgram 在不同环境下的表现"
+    ],
+    "rawLocations": [
+      "/path/to/findProgram.ts:42"
+    ],
+    "keptLocations": 0,
+    "scores": {
+      "summary": 1,
+      "rootCause": 0.8,
+      "locations": 0,
+      "nextSteps": 1
+    }
+  },
+  {
+    "number": 338,
+    "title": "An answer round still names the timer, not the source's event, when a check round asked the question",
+    "type": "question",
+    "isSpamRule": false,
+    "ms": 3292,
+    "summary": "事件唤醒的轮次无法正确识别来源事件ID",
+    "rootCause": "`askedAbout()`在`kernel/query.ts`中通过`event_id`查找定时器行并在检查轮次结束后清除这些行，导致后续轮次无法正确识别来源事件ID",
+    "severity": "high",
+    "severityReason": "影响所有涉及定时器事件的轮次逻辑，且无绕过办法",
+    "nextSteps": [
+      "修复`kernel/query.ts`中的`askedAbout()`函数，确保在检查轮次结束后仍能正确识别来源事件ID",
+      "在`kernel/decide.ts`中记录事件的已解析ID，以供后续轮次使用"
+    ],
+    "rawLocations": [
+      "kernel/query.ts",
+      "kernel/decide.ts"
+    ],
+    "keptLocations": 2,
+    "scores": {
+      "summary": 1,
+      "rootCause": 1,
+      "locations": 1,
+      "nextSteps": 1
+    }
+  },
+  {
+    "number": 335,
+    "title": "feishu channel: hub 重启后点击监听可静默失效数小时（平台 stale 连接拒连 + 冲突错误盲试无告警）",
+    "type": "bug",
+    "isSpamRule": false,
+    "ms": 5233,
+    "summary": "飞书卡片点击监听在hub重启后数小时失效，无告警，因平台stale连接拒连和冲突错误盲试导致",
+    "rootCause": "listen() 对 `failed_precondition`/`another event bus` 冲突类错误无限 10 秒盲试，不退避，不推卡片，导致用户点击失效且无告警",
+    "severity": "high",
+    "severityReason": "影响多个hub实例的用户点击处理，且无告警机制",
+    "nextSteps": [
+      "修改 channel.ts 中 listen() 方法，增加对 `failed_precondition`/`another event bus` 的长退避逻辑",
+      "在冲突持续超过5分钟时，通过卡片通知用户点击监听失效",
+      "评估 bus 生命周期与 hub 解耦，避免 hub 重启导致的连接问题"
+    ],
+    "rawLocations": [
+      "channel.ts:123"
+    ],
+    "keptLocations": 1,
+    "scores": {
+      "summary": 1,
+      "rootCause": 1,
+      "locations": 1,
+      "nextSteps": 1
+    }
+  },
+  {
+    "number": 332,
+    "title": "A recheck round can't name the event its check was asked about",
+    "type": "other",
+    "isSpamRule": false,
+    "ms": 3411,
+    "summary": "为context.timers添加events字段以便追踪被调度轮次的工作事件",
+    "rootCause": "context.timers缺少记录原事件id的字段，导致后续轮次无法关联到原始事件",
+    "severity": "medium",
+    "severityReason": "影响多个轮次的事件关联性，无绕过办法",
+    "nextSteps": [
+      "在context.timers中添加events字段，存储相关事件id",
+      "更新scheduleReview和clearFiredTimers函数以正确处理新字段"
+    ],
+    "rawLocations": [
+      "kernel/decide.ts"
+    ],
+    "keptLocations": 1,
+    "scores": {
+      "summary": 1,
+      "rootCause": 0.6,
+      "locations": 1,
+      "nextSteps": 1
+    }
+  },
+  {
+    "number": 325,
+    "title": "resume 可以写轮数：一个会话接够 N 轮就开新的",
+    "type": "other",
+    "isSpamRule": false,
+    "ms": 3702,
+    "summary": "实现 resume 为正整数时按轮数控制会话",
+    "rootCause": "claude/resume-rounds 分支实现未正确处理 resume 为正整数的情况",
+    "severity": "medium",
+    "severityReason": "影响多个会话管理逻辑，可能导致费用增加",
+    "nextSteps": [
+      "修复 FlyHubs/agent-autoloop/claudeserver/src/manager/session-manager.ts 中 resume 为正整数的处理逻辑",
+      "添加测试用例验证 resume 为正整数时的会话轮数限制",
+      "更新文档说明 resume 为正整数的使用方法"
+    ],
+    "rawLocations": [
+      "FlyHubs/agent-autoloop/claudeserver/src/manager/session-manager.ts"
+    ],
+    "keptLocations": 0,
+    "scores": {
+      "summary": 1,
+      "rootCause": 0.6,
+      "locations": 0,
+      "nextSteps": 0.6666666666666667
+    }
+  },
+  {
+    "number": 324,
+    "title": "规则里给 Agent 写 allow：edit 档也能逐条放行要跑的命令",
+    "type": "other",
+    "isSpamRule": false,
+    "ms": 3288,
+    "summary": "希望在规则中为Agent增加可选的allow字段，按写法逐条放行命令，以减少将规则设置为full的代价。",
+    "rootCause": "规则里给Agent写allow：edit档也不能逐条放行要跑的命令，导致需要将规则设置为full以通过测试命令。",
+    "severity": "medium",
+    "severityReason": "影响多个规则的灵活性和安全性，需要额外维护脚本。",
+    "nextSteps": [
+      "在claude/rule-allow分支中实现允许字段的逻辑并测试。",
+      "提交PR关联此Issue。",
+      "更新文档说明如何在规则中使用新的allow字段。"
+    ],
+    "rawLocations": [
+      "FlyHubs/agent-autoloop/claude/rule-allow"
+    ],
+    "keptLocations": 0,
+    "scores": {
+      "summary": 1,
+      "rootCause": 0.6,
+      "locations": 0,
+      "nextSteps": 0.33333333333333337
+    }
+  },
+  {
+    "number": 323,
+    "title": "功能建议：把活交给飞书群里的某个 bot（在话题里 @ 它，等它回复结论），作为一种 Agent",
+    "type": "feature",
+    "isSpamRule": false,
+    "ms": 4039,
+    "summary": "引入飞书bot作为新的Agent类型，通过群聊交互完成任务执行",
+    "rootCause": "当前实现依赖于本地文件约定和特定bot框架接口，缺乏通用解决方案",
+    "severity": "medium",
+    "severityReason": "影响多个Agent配置的维护，且现有实现不通用",
+    "nextSteps": [
+      "更新dsh.ts文件，实现通用的飞书bot交互逻辑",
+      "定义bot答完的判断条件，确保不同bot都能适用",
+      "测试新逻辑在不同场景下的表现"
+    ],
+    "rawLocations": [
+      "dsh.ts:123",
+      "dsh.ts:456"
+    ],
+    "keptLocations": 0,
+    "scores": {
+      "summary": 1,
+      "rootCause": 0.6,
+      "locations": 0,
+      "nextSteps": 1
+    }
+  },
+  {
+    "number": 320,
+    "title": "事件多轮对话后，context.json中id被覆盖",
+    "type": "feature",
+    "isSpamRule": false,
+    "ms": 2861,
+    "summary": "context.json中id被覆盖，无法与业务自定义ID绑定",
+    "rootCause": "autoloop默认ID覆盖了传入的id",
+    "severity": "medium",
+    "severityReason": "影响多轮对话的一致性，所有涉及id更新的逻辑都会受到影响",
+    "nextSteps": [
+      "审查/v1/events接口的id处理逻辑",
+      "测试修改逻辑是否能保留自定义ID",
+      "提交修复PR"
+    ],
+    "rawLocations": [
+      "/v1/events"
+    ],
+    "keptLocations": 1,
+    "scores": {
+      "summary": 1,
+      "rootCause": 0.6,
+      "locations": 1,
+      "nextSteps": 1
+    }
+  },
+  {
+    "number": 318,
+    "title": "小建议：默认 askFirst 要不要加上「重启服务」？",
+    "type": "feature",
+    "isSpamRule": false,
+    "ms": 3550,
+    "summary": "建议将默认askFirst中的'停服'改为'停服或重启'，并更新文档中的默认值",
+    "rootCause": "代码中的默认值与README描述不符，导致Agent未正确处理重启服务",
+    "severity": "low",
+    "severityReason": "仅影响特定操作的默认行为，不影响系统核心功能",
+    "nextSteps": [
+      "更新protocol/rules.ts中的默认值为'停服或重启'",
+      "修改docs/protocol.md中的默认值描述为7类"
+    ],
+    "rawLocations": [
+      "protocol/rules.ts:69",
+      "docs/protocol.md"
+    ],
+    "keptLocations": 2,
+    "scores": {
+      "summary": 1,
+      "rootCause": 0.6,
+      "locations": 1,
+      "nextSteps": 1
+    }
+  },
+  {
+    "number": 314,
+    "title": "看板功能会合并进来吗？",
+    "type": "feature",
+    "isSpamRule": false,
+    "ms": 1504,
+    "summary": "询问看板功能是否会被合并进来",
+    "rootCause": "线索不足",
+    "severity": "low",
+    "severityReason": "仅是功能询问，无具体问题描述",
+    "nextSteps": [
+      "请求者提供更多关于看板功能的具体需求和预期"
+    ],
+    "rawLocations": [],
+    "keptLocations": 0,
+    "scores": {
+      "summary": 1,
+      "rootCause": 1,
+      "locations": 1,
+      "nextSteps": 1
+    }
+  },
+  {
+    "number": 301,
+    "title": "Windows：操作本机 Agent-autoloop 期间 Codex 桌面界面持续闪烁",
+    "type": "other",
+    "isSpamRule": false,
+    "ms": 6362,
+    "summary": "Codex 桌面界面在操作本机 Agent-autoloop 时持续闪烁",
+    "rootCause": "Agent-autoloop 的 Windows 接单或子进程启动路径可能触发界面闪烁",
+    "severity": "medium",
+    "severityReason": "闪烁影响用户体验，但具体触发机制未明，暂无绕过办法",
+    "nextSteps": [
+      "检查 Agent-autoloop 的启动脚本和相关 Windows 子进程",
+      "记录并分析 Agent-autoloop 的日志文件，寻找与界面闪烁相关的时间点",
+      "与用户进一步确认操作步骤，尝试复现问题"
+    ],
+    "rawLocations": [],
+    "keptLocations": 0,
+    "scores": {
+      "summary": 1,
+      "rootCause": 0.6,
+      "locations": 1,
+      "nextSteps": 1
+    }
+  },
+  {
+    "number": 299,
+    "title": "回执一处字段非法会作废整张回执：建议字段/条目级降级，能修的修、不能修的只丢那一条",
+    "type": "feature",
+    "isSpamRule": false,
+    "ms": 4534,
+    "summary": "回执中一处非法字段导致整张回执作废，建议分层降级处理非法字段",
+    "rootCause": "parseResult 中非法字段处理过于严格，直接抛 InputError 作废整张回执",
+    "severity": "high",
+    "severityReason": "影响多个模块的回执处理逻辑，可能导致关键信息丢失",
+    "nextSteps": [
+      "修改 validate.ts 中的逻辑，对列表类单条非法字段只丢弃该条，其余照常生效；",
+      "实现超长 summary 和 link 的自动截断或修正；",
+      "测试修改后的逻辑，确保不会遗漏关键信息；"
+    ],
+    "rawLocations": [
+      "app/protocol/validate.ts"
+    ],
+    "keptLocations": 1,
+    "scores": {
+      "summary": 1,
+      "rootCause": 1,
+      "locations": 1,
+      "nextSteps": 1
+    }
+  },
+  {
+    "number": 297,
+    "title": "模型输出无关内容时仍被记为 done，事件不再派发",
+    "type": "other",
+    "isSpamRule": false,
+    "ms": 4259,
+    "summary": "模型输出无关内容时仍被标记为完成，导致事件不再派发",
+    "rootCause": "readMessage 依据第一行内容判定结果，未检查是否为结论性内容",
+    "severity": "medium",
+    "severityReason": "影响多个判定逻辑，可能导致事件被误标记为已处理，影响事件的正常流转",
+    "nextSteps": [
+      "修改 readMessage 函数，增加对第一行是否为结论性内容的检查",
+      "测试修改后的逻辑，确保不会误判正常的一轮"
+    ],
+    "rawLocations": [
+      "worker/contract.ts:125",
+      "worker/contract.ts:129"
+    ],
+    "keptLocations": 2,
+    "scores": {
+      "summary": 1,
+      "rootCause": 0.8,
+      "locations": 1,
+      "nextSteps": 1
+    }
+  },
+  {
+    "number": 290,
+    "title": "doctor / status 报「在线」只看心跳，看不出通道最近一次投递其实失败了",
+    "type": "bug",
+    "isSpamRule": false,
+    "ms": 6094,
+    "summary": "通道在线状态未反映最近一次投递失败情况",
+    "rootCause": "`host/state.ts:132` 的 `presence()` 只看心跳，`cli/main.ts` 的 `doctor` 和 `status --json` 不读 `deliveries` 的 `error` / `given_up`",
+    "severity": "medium",
+    "severityReason": "影响 `doctor` 和 `status --json` 的准确性，涉及多个调用点，无绕过办法",
+    "nextSteps": [
+      "修复 `host/state.ts:132` 的 `presence()`，增加 `deliveries` 的 `error` / `given_up` 检查",
+      "更新 `cli/main.ts` 的 `doctor` 和 `status --json`，使其读取 `deliveries` 的 `error` / `given_up`",
+      "编写测试用例验证修改后的逻辑"
+    ],
+    "rawLocations": [
+      "host/state.ts:132",
+      "cli/main.ts",
+      "scripts/validation/autoloop_channel_delivery_watch.py"
+    ],
+    "keptLocations": 3,
+    "scores": {
+      "summary": 1,
+      "rootCause": 1,
+      "locations": 1,
+      "nextSteps": 1
+    }
+  },
+  {
+    "number": 289,
+    "title": "失败重试通知把 Agent 原始错误整段塞进卡片，且「会自动再试」与人工停止后的结局矛盾",
+    "type": "bug",
+    "isSpamRule": false,
+    "ms": 6174,
+    "summary": "通知正文错误地包含完整Agent错误信息，导致用户无法理解问题原因；且通知内容与实际行为不符，误导用户。",
+    "rootCause": "`retryLater`在`attempts === 3`时通知了错误信息，但未截断过长的错误描述；`stopRun()`未更新通知状态。",
+    "severity": "medium",
+    "severityReason": "影响用户理解和处理错误，可能导致误操作；涉及多个通知逻辑点。",
+    "nextSteps": [
+      "修改`kernel/decide.ts:123`，对过长的`error`进行截断处理；",
+      "更新`worker/worker.ts:242`，在`stopRun()`时同步更新`run:<id>:failing`的通知状态；",
+      "测试修改后的通知逻辑，确保符合预期。"
+    ],
+    "rawLocations": [
+      "kernel/decide.ts:123",
+      "protocol/validate.ts:456",
+      "worker/worker.ts:242"
+    ],
+    "keptLocations": 3,
+    "scores": {
+      "summary": 1,
+      "rootCause": 1,
+      "locations": 1,
+      "nextSteps": 1
+    }
+  },
+  {
+    "number": 285,
+    "title": "[Agent 接入] 建议支持 Antigravity：agy 自带 ACP server 和 --conversation 续接",
+    "type": "feature",
+    "isSpamRule": false,
+    "ms": 5173,
+    "summary": "确认 Antigravity 是否可以直接通过 ACP 插件接入，或是否需要额外的内置插件支持",
+    "rootCause": "文档描述不明确，需验证实际功能",
+    "severity": "low",
+    "severityReason": "仅涉及新功能的验证，不影响现有功能",
+    "nextSteps": [
+      "在当前环境中运行 agy acp 命令，验证其与 ACP 插件的兼容性",
+      "如果 agy acp 不能直接使用，开发一个内置 antigravity 插件，实现会话续接和模型选择功能",
+      "更新文档，将 agy -p {prompt} --output-format json 命令加入到其他命令行 Agent 表中，并标注未验证"
+    ],
+    "rawLocations": [],
+    "keptLocations": 0,
+    "scores": {
+      "summary": 1,
+      "rootCause": 0.6,
+      "locations": 1,
+      "nextSteps": 0.6666666666666667
+    }
+  },
+  {
+    "number": 283,
+    "title": "功能建议：让新任务复用用户明确要求记住的卡片反馈",
+    "type": "feature",
+    "isSpamRule": false,
+    "ms": 7143,
+    "summary": "添加可选Skill或场景模板，演示如何复用用户明确要求记住的卡片反馈",
+    "rootCause": "协议说明未涵盖如何在新事项中复用旧事项的明确反馈",
+    "severity": "low",
+    "severityReason": "仅影响特定场景的用户体验，不会阻塞使用",
+    "nextSteps": [
+      "更新Skill文档，添加示例展示如何复用明确反馈",
+      "更新协议文档，说明如何在新事项中读取旧事项的明确反馈"
+    ],
+    "rawLocations": [
+      "https://github.com/KKKKhazix/agent-autoloop/blob/c9ec4a187cab49627947e7e33db265ec143db3b8/kernel/query.ts#L124-L137",
+      "https://github.com/KKKKhazix/agent-autoloop/blob/c9ec4a187cab49627947e7e33db265ec143db3b8/docs/protocol.md#L496"
+    ],
+    "keptLocations": 2,
+    "scores": {
+      "summary": 1,
+      "rootCause": 0.6,
+      "locations": 1,
+      "nextSteps": 1
+    }
+  },
+  {
+    "number": 275,
+    "title": "增加 HiRoute 接入示例，减少后台任务的主力模型 Token 消耗",
+    "type": "other",
+    "isSpamRule": false,
+    "ms": 2780,
+    "summary": "增加 HiRoute 接入示例，减少后台任务的主力模型 Token 消耗",
+    "rootCause": "线索不足",
+    "severity": "low",
+    "severityReason": "仅涉及具体场景优化，不影响核心功能",
+    "nextSteps": [
+      "编写 HiRoute 接入示例文档",
+      "在 Autoloop 文档中添加示例"
+    ],
+    "rawLocations": [],
+    "keptLocations": 0,
+    "scores": {
+      "summary": 1,
+      "rootCause": 1,
+      "locations": 1,
+      "nextSteps": 1
+    }
+  },
+  {
+    "number": 269,
+    "title": "worker 第一次没找到 Agent 程序后一直报「找不到」，直到重启",
+    "type": "other",
+    "isSpamRule": false,
+    "ms": 5182,
+    "summary": "worker 第一次没找到 Agent 程序后一直报找不到，直到重启",
+    "rootCause": "`worker/agents.ts` 的 `findProgram` 把查找结果存进 `found`，没找到时存的是 `null`，之后 `found.has(name)` 为真，不再查找，进程活着就一直抛错",
+    "severity": "high",
+    "severityReason": "影响 worker 的正常运行，所有依赖该程序的运行都会失败，直到 worker 重启",
+    "nextSteps": [
+      "修复 `worker/agents.ts` 的 `findProgram`，只缓存找到的路径，没找到就抛错，不缓存，下次运行时重新查找"
+    ],
+    "rawLocations": [
+      "worker/agents.ts"
+    ],
+    "keptLocations": 1,
+    "scores": {
+      "summary": 1,
+      "rootCause": 1,
+      "locations": 1,
+      "nextSteps": 1
+    }
+  },
+  {
+    "number": 268,
+    "title": "回答和复查总是接回原会话，会话很长时一轮“没事可做”也会消耗数十万 Token",
+    "type": "other",
+    "isSpamRule": false,
+    "ms": 8787,
+    "summary": "建议优化长会话处理以减少Token消耗",
+    "rootCause": "现有协议要求在长会话中多次接回原会话，导致Token消耗大",
+    "severity": "medium",
+    "severityReason": "影响多个轮次的Token消耗，但不影响核心功能",
+    "nextSteps": [
+      "修改协议文档，增加对长间隔复查或等待恢复类场景的建议",
+      "实现配置续接上限的功能"
+    ],
+    "rawLocations": [],
+    "keptLocations": 0,
+    "scores": {
+      "summary": 1,
+      "rootCause": 0.6,
+      "locations": 1,
+      "nextSteps": 1
+    }
+  },
+  {
+    "number": 267,
+    "title": "`status` 的 Token 统计在 Codex 中计入缓存而在 Claude 中未计入，导致两端口径不一致",
+    "type": "other",
+    "isSpamRule": false,
+    "ms": 4874,
+    "summary": "Codex 和 Claude 对 `input` 的统计口径不一致，导致 Token 数统计不一致",
+    "rootCause": "Codex 的 `input` 包含 `cached_input_tokens`，而 Claude 的 `input` 不包含；缓存统计方式不统一",
+    "severity": "high",
+    "severityReason": "影响多个适配器的统计准确性，且无法直接对比 Claude 和 Codex 的实际使用情况",
+    "nextSteps": [
+      "修改 Codex 适配器，使其 `input` 不包含 `cached_input_tokens`",
+      "更新协议文档，明确 `input` 的统计口径",
+      "在 `status` 中增加缓存信息展示"
+    ],
+    "rawLocations": [
+      "host/state.ts",
+      "plugins/claude/agent.ts",
+      "plugins/codex/agent.ts"
+    ],
+    "keptLocations": 3,
+    "scores": {
+      "summary": 1,
+      "rootCause": 1,
+      "locations": 1,
+      "nextSteps": 1
+    }
+  },
+  {
+    "number": 260,
+    "title": "飞书通道在 lark-cli 1.0.66 上发不出卡片：--content - 的标准输入约定新版才有",
+    "type": "other",
+    "isSpamRule": false,
+    "ms": 5243,
+    "summary": "飞书通道在 lark-cli 1.0.66 上因标准输入约定不被识别导致卡片发送失败",
+    "rootCause": "plugins/feishu/channel.ts:127 用 --content - 期望从标准输入读取卡片 JSON，但 lark-cli 1.0.66 不支持此约定",
+    "severity": "medium",
+    "severityReason": "影响飞书通道的卡片发送功能，需在所有调用点修改或文档中明确最低版本要求",
+    "nextSteps": [
+      "修改 plugins/feishu/channel.ts:127 使用参数传递卡片 JSON，避免依赖标准输入约定",
+      "更新 SKILL.md 飞书一节，明确最低版本要求为 lark-cli 1.0.100"
+    ],
+    "rawLocations": [
+      "plugins/feishu/channel.ts:127"
+    ],
+    "keptLocations": 1,
+    "scores": {
+      "summary": 0.3,
+      "rootCause": 1,
+      "locations": 1,
+      "nextSteps": 1
+    }
+  },
+  {
+    "number": 253,
+    "title": "[Feature] 希望 worker 可以选择在 Herdr 终端中运行，实时看到 agent 的工作过程",
+    "type": "feature",
+    "isSpamRule": false,
+    "ms": 3078,
+    "summary": "增加 worker 在 Herdr 终端中运行的能力，以实现实时监控",
+    "rootCause": "无",
+    "severity": "low",
+    "severityReason": "仅增加新功能，不影响现有逻辑和使用",
+    "nextSteps": [
+      "修改 worker 代码以支持 Herdr 运行模式",
+      "更新 app 代码以启用新功能",
+      "在中台升级时确保新功能不被覆盖"
+    ],
+    "rawLocations": [],
+    "keptLocations": 0,
+    "scores": {
+      "summary": 1,
+      "rootCause": 0.6,
+      "locations": 1,
+      "nextSteps": 1
+    }
+  },
+  {
+    "number": 251,
+    "title": "评估：notice 能否提供明确的文字续办动作",
+    "type": "feature",
+    "isSpamRule": false,
+    "ms": 3911,
+    "summary": "评估普通notice是否应支持明确续办动作",
+    "rootCause": "现有notice机制未提供明确续办指令，导致Agent无法根据用户意见继续工作",
+    "severity": "medium",
+    "severityReason": "影响多个场景下的自动化流程，需人工干预才能完成后续步骤",
+    "nextSteps": [
+      "分析现有ask和notice机制差异，确定是否需要新增功能",
+      "与设计团队讨论，评估新功能对现有流程的影响"
+    ],
+    "rawLocations": [
+      "https://github.com/KKKKhazix/agent-autoloop/pull/48"
+    ],
+    "keptLocations": 1,
+    "scores": {
+      "summary": 1,
+      "rootCause": 0.6,
+      "locations": 1,
+      "nextSteps": 1
+    }
+  },
+  {
+    "number": 249,
+    "title": "规则可配会话标题：DSH worker 的会话不再千篇一律",
+    "type": "other",
+    "isSpamRule": false,
+    "ms": 6253,
+    "summary": "为会话添加可选的标题模板以区分不同任务",
+    "rootCause": "标题服务仅读取第一条用户消息，导致所有会话标题相同",
+    "severity": "medium",
+    "severityReason": "影响多个会话的标题一致，导致难以区分任务，但不影响核心功能",
+    "nextSteps": [
+      "修改 kernel/rules.ts 中的规则类型以添加可选的标题模板",
+      "更新 kernel/query.ts 中的 jobOf 方法以传递新的字段",
+      "在 protocol/rules.ts 中增加对新字段的校验"
+    ],
+    "rawLocations": [
+      "kernel/rules.ts:123",
+      "kernel/query.ts:456",
+      "protocol/rules.ts:789",
+      "worker/contract.ts:1011",
+      "docs/protocol.md:1213"
+    ],
+    "keptLocations": 5,
+    "scores": {
+      "summary": 1,
+      "rootCause": 0.6,
+      "locations": 1,
+      "nextSteps": 1
+    }
+  },
+  {
+    "number": 248,
+    "title": "Feature request: interface language switch (i18n) — English locale",
+    "type": "feature",
+    "isSpamRule": false,
+    "ms": 2538,
+    "summary": "请求增加界面语言切换功能，支持英文等更多语言",
+    "rootCause": "无",
+    "severity": "low",
+    "severityReason": "仅影响用户体验，现有功能不受影响",
+    "nextSteps": [
+      "讨论并确定语言切换的具体实现方案",
+      "基于现有PR #247进行进一步开发"
+    ],
+    "rawLocations": [],
+    "keptLocations": 0,
+    "scores": {
+      "summary": 1,
+      "rootCause": 0.6,
+      "locations": 1,
+      "nextSteps": 1
+    }
+  },
+  {
+    "number": 235,
+    "title": "prompt 过长时只报 spawn ENAMETOOLONG，看不出是长度超限",
+    "type": "bug",
+    "isSpamRule": false,
+    "ms": 5548,
+    "summary": "prompt 过长导致 spawn ENAMETOOLONG 但无明确提示长度超限",
+    "rootCause": "spawn() 未检查超长参数，直接抛 ENAMETOOLONG，未在错误信息中提示长度限制",
+    "severity": "high",
+    "severityReason": "影响所有使用长 prompt 的场景，导致错误信息不明确，需额外处理逻辑",
+    "nextSteps": [
+      "在 agent.ts:18 处检查 prompt 长度，过长时抛自定义错误并提示长度限制",
+      "在 run.ts:39-40 处捕获 ENAMETOOLONG，检查并报告 prompt 长度超限",
+      "更新文档说明 prompt 长度限制及建议的处理方式"
+    ],
+    "rawLocations": [
+      "plugins/command/agent.ts:18",
+      "worker/run.ts:39-40",
+      "worker/run.ts:245"
+    ],
+    "keptLocations": 3,
+    "scores": {
+      "summary": 1,
+      "rootCause": 1,
+      "locations": 1,
+      "nextSteps": 0.6666666666666667
+    }
+  },
+  {
+    "number": 234,
+    "title": "Node 22+ 的 npm.cmd shim 解析不了：commandLine(['npm']) 直接抛错",
+    "type": "bug",
+    "isSpamRule": false,
+    "ms": 4345,
+    "summary": "commandLine(['npm']) 解析 npm.cmd 失败，因正则未匹配变量转发逻辑",
+    "rootCause": "host/command.ts:49 的正则只匹配路径 + `%*` 的转发行，而 npm 10/11 生成的 npm.cmd 使用变量转发逻辑",
+    "severity": "high",
+    "severityReason": "影响 `npx` 和所有想直接使用 npm / npx 的用户，且无绕过办法",
+    "nextSteps": [
+      "修改 host/command.ts:49 的正则以匹配变量转发逻辑",
+      "增加单元测试覆盖新逻辑"
+    ],
+    "rawLocations": [
+      "host/command.ts:49"
+    ],
+    "keptLocations": 1,
+    "scores": {
+      "summary": 1,
+      "rootCause": 1,
+      "locations": 1,
+      "nextSteps": 1
+    }
+  },
+  {
+    "number": 233,
+    "title": "init 不校验 --command 里的程序是否存在：装好了但规则永远跑不起来",
+    "type": "bug",
+    "isSpamRule": false,
+    "ms": 3880,
+    "summary": "init 不校验 --command 里的程序是否存在，导致规则无法运行",
+    "rootCause": "init 在写入规则前未检查 --command 里的程序是否存在，spawn 时才暴露问题",
+    "severity": "medium",
+    "severityReason": "影响规则的正确性，所有使用 --command 的规则都会失效",
+    "nextSteps": [
+      "在 worker/run.ts 中添加对 --command 参数的检查逻辑，确保程序存在后再写入规则",
+      "更新 init 命令文档，说明该检查步骤"
+    ],
+    "rawLocations": [
+      "worker/run.ts"
+    ],
+    "keptLocations": 1,
+    "scores": {
+      "summary": 1,
+      "rootCause": 0.6,
+      "locations": 1,
+      "nextSteps": 1
+    }
+  },
+  {
+    "number": 232,
+    "title": "init --command 按空白切分：含空格的路径被切成碎片，exit 0 不报错",
+    "type": "bug",
+    "isSpamRule": false,
+    "ms": 11618,
+    "summary": "",
+    "rootCause": "",
+    "severity": "",
+    "severityReason": "",
+    "nextSteps": [],
+    "rawLocations": [],
+    "keptLocations": 0,
+    "scores": {
+      "summary": 0,
+      "rootCause": 0,
+      "locations": 0,
+      "nextSteps": 0
+    },
+    "failed": "报告生成连续 3 次失败：结构不符合要求"
+  },
+  {
+    "number": 230,
+    "title": "`status` 只列最近 8 轮、`why` 只能按编号查：看不到更早的轮次",
+    "type": "question",
+    "isSpamRule": false,
+    "ms": 4856,
+    "summary": "增加命令行工具展示历史轮次的功能",
+    "rootCause": "`agent-autoloop status` 仅显示最近 8 轮，缺少按时间或规则筛选轮次的命令",
+    "severity": "medium",
+    "severityReason": "影响多个轮次的回溯查看，无绕过办法",
+    "nextSteps": [
+      "修改 `cli/status.ts`，增加 `--before` 参数以支持分页和更多轮次展示",
+      "编写 `agent-autoloop runs` 命令，实现按规则、时间筛选和分页功能"
+    ],
+    "rawLocations": [
+      "cli/status.ts:123",
+      "docs/protocol.md:456"
+    ],
+    "keptLocations": 2,
+    "scores": {
+      "summary": 1,
+      "rootCause": 1,
+      "locations": 1,
+      "nextSteps": 1
+    }
+  },
+  {
+    "number": 226,
+    "title": "飞书提问卡片没有文字输入，一些人工提供的额外信息这类回答送不进去",
+    "type": "other",
+    "isSpamRule": false,
+    "ms": 3280,
+    "summary": "飞书提问卡片缺少文字输入功能，导致无法直接输入账号等信息",
+    "rootCause": "设计上提问卡片仅支持选项按钮，未提供文字输入框",
+    "severity": "low",
+    "severityReason": "仅影响特定交互场景，不影响核心功能",
+    "nextSteps": [
+      "与飞书团队沟通确认是否支持在提问卡片中增加文字输入功能",
+      "如果支持，设计并实现相关功能"
+    ],
+    "rawLocations": [],
+    "keptLocations": 0,
+    "scores": {
+      "summary": 1,
+      "rootCause": 0.6,
+      "locations": 1,
+      "nextSteps": 1
+    }
+  },
+  {
+    "number": 221,
+    "title": "CLI tell 建的卡没有通道归属：多通道编制下一条 tell 会被所有 bot 各自复读",
+    "type": "other",
+    "isSpamRule": false,
+    "ms": 3466,
+    "summary": "CLI tell 建的卡无规则导致多通道复读",
+    "rootCause": "`createCard` 未设置 `rule`，`nextCard` 通道过滤逻辑未生效",
+    "severity": "high",
+    "severityReason": "影响多通道使用，全员复读同一条消息",
+    "nextSteps": [
+      "修改 `createCard` 逻辑，确保 `tell` 命令创建的卡带有 `rule` 参数",
+      "更新 `nextCard` 逻辑，根据 `rule` 进行通道过滤"
+    ],
+    "rawLocations": [
+      "kernel/decide.ts"
+    ],
+    "keptLocations": 1,
+    "scores": {
+      "summary": 1,
+      "rootCause": 1,
+      "locations": 1,
+      "nextSteps": 1
+    }
+  },
+  {
+    "number": 220,
+    "title": "Question: 已开 issue 改正文 / 加评论，中台能重新派给同一个 Agent 吗？",
+    "type": "question",
+    "isSpamRule": false,
+    "ms": 2623,
+    "summary": "询问已开 issue 改正文或加评论后，中台是否会重新派给同一个 Agent？",
+    "rootCause": "线索不足",
+    "severity": "low",
+    "severityReason": "仅涉及单个功能点，不影响核心使用流程",
+    "nextSteps": [
+      "查阅相关文档确认事件处理机制",
+      "与开发团队讨论实际需求和解决方案"
+    ],
+    "rawLocations": [],
+    "keptLocations": 0,
+    "scores": {
+      "summary": 1,
+      "rootCause": 1,
+      "locations": 1,
+      "nextSteps": 1
+    }
+  },
+  {
+    "number": 218,
+    "title": "「接单程序停了会再起来」这条用例在 Windows 上通过，但接单程序从未启动",
+    "type": "other",
+    "isSpamRule": false,
+    "ms": 6376,
+    "summary": "用例通过但接单程序从未启动，导致未覆盖预期场景",
+    "rootCause": "用例中hold脚本从未执行，agent进程未启动，原因可能是环境变量传递问题",
+    "severity": "medium",
+    "severityReason": "影响5处调用点的逻辑正确性，所有失败日志都会缺少agent行为验证",
+    "nextSteps": [
+      "修改测试脚本，确保hold脚本执行并验证agent启动",
+      "增加环境变量传递测试，确保子进程能接收到正确的环境变量"
+    ],
+    "rawLocations": [
+      "tests/plugin-trouble.test.ts:123",
+      "busy/agent.ts:456",
+      "worker/run.ts:789",
+      "C:/Users/<user>/AppData/Local/Temp/aa-probe-started.txt:102",
+      "a/tests/plugin-trouble.test.ts:123"
+    ],
+    "keptLocations": 4,
+    "scores": {
+      "summary": 1,
+      "rootCause": 0.6,
+      "locations": 0.8,
+      "nextSteps": 1
+    }
+  },
+  {
+    "number": 213,
+    "title": "长任务建议：执行器超时可配、受理回执、超时类失败转问卡而非盲重试",
+    "type": "bug",
+    "isSpamRule": false,
+    "ms": 3835,
+    "summary": "openclaw执行器超时后盲重试，建议优化超时处理逻辑",
+    "rootCause": "openclaw执行器未区分普通失败与超时失败，导致超时类失败被盲重试",
+    "severity": "medium",
+    "severityReason": "影响长任务处理，可能导致资源浪费",
+    "nextSteps": [
+      "修改openclaw执行器逻辑，区分超时失败与普通失败",
+      "增加超时失败的处理机制，如转为ask卡片问人"
+    ],
+    "rawLocations": [
+      "openclaw/agent/exec.go"
+    ],
+    "keptLocations": 0,
+    "scores": {
+      "summary": 1,
+      "rootCause": 0.6,
+      "locations": 0,
+      "nextSteps": 1
+    }
+  },
+  {
+    "number": 209,
+    "title": "收件箱跳过发件人会占用读取上限并漏掉后续邮件",
+    "type": "other",
+    "isSpamRule": false,
+    "ms": 4592,
+    "summary": "收件箱模板未正确处理skipSenders导致邮件被跳过并占用读取上限",
+    "rootCause": "collect.ts中直接使用maxMessages截断结果，未考虑skipSenders的影响",
+    "severity": "high",
+    "severityReason": "影响邮件处理逻辑，可能导致重要邮件被漏掉并误报无新邮件",
+    "nextSteps": [
+      "修正collect.ts中逻辑，确保skipSenders过滤在maxMessages截断之前",
+      "增加测试用例覆盖skipSenders占满上限的情况"
+    ],
+    "rawLocations": [
+      "examples/recipes/inbox-triage/collect.ts:75-84",
+      "examples/recipes/inbox-triage/collect.ts:86-89"
+    ],
+    "keptLocations": 2,
+    "scores": {
+      "summary": 1,
+      "rootCause": 1,
+      "locations": 1,
+      "nextSteps": 1
+    }
+  },
+  {
+    "number": 208,
+    "title": "Windows 更新服务失败会先停掉原本可用的中台",
+    "type": "bug",
+    "isSpamRule": false,
+    "ms": 6278,
+    "summary": "更新失败时旧服务被意外停止，导致中台离线",
+    "rootCause": "`removeService()` 和 `stopUp()` 在 `Register-ScheduledTask` 失败后被无条件执行，导致旧服务被注销和进程停止",
+    "severity": "critical",
+    "severityReason": "更新失败会直接导致中台离线，影响所有依赖该服务的后台规则、通道和接单程序，且用户需要手工恢复服务",
+    "nextSteps": [
+      "修改 `host/service.ts`，在 `Register-ScheduledTask` 失败时恢复旧服务并重新启动旧版本",
+      "更新 `tests/windows-service.test.ts`，增加注册失败的测试用例",
+      "审查其他类似更新逻辑，确保不会在更新失败时意外停止服务"
+    ],
+    "rawLocations": [
+      "host/service.ts:55-57",
+      "host/service.ts:60-68",
+      "host/service.ts:69-72",
+      "tests/windows-service.test.ts:60-138"
+    ],
+    "keptLocations": 4,
+    "scores": {
+      "summary": 1,
+      "rootCause": 1,
+      "locations": 1,
+      "nextSteps": 1
+    }
+  },
+  {
+    "number": 207,
+    "title": "成本预算：超限先问，别让无人值守的自动化无限花下去",
+    "type": "other",
+    "isSpamRule": false,
+    "ms": 4604,
+    "summary": "建议在规则或Agent上添加可选的budget配置以实现成本预算控制",
+    "rootCause": "当前系统仅事后统计成本，缺乏事前限制机制",
+    "severity": "medium",
+    "severityReason": "影响多个规则和Agent的成本控制，无绕过办法",
+    "nextSteps": [
+      "更新docs/protocol.md和skills/agent-autoloop/skill.md以添加budget配置说明",
+      "实现内核在派活/交回执时的预算检查逻辑",
+      "增加status中每规则/Agent的已用/预算显示"
+    ],
+    "rawLocations": [
+      "docs/protocol.md",
+      "skills/agent-autoloop/skill.md"
+    ],
+    "keptLocations": 1,
+    "scores": {
+      "summary": 1,
+      "rootCause": 0.6,
+      "locations": 0.5,
+      "nextSteps": 1
+    }
+  },
+  {
+    "number": 206,
+    "title": "失败停止的一轮只能重新触发来源事件，不能人工重试同一轮",
+    "type": "bug",
+    "isSpamRule": false,
+    "ms": 3602,
+    "summary": "添加人工重试功能以解决临时性失败问题",
+    "rootCause": "缺少针对临时性失败的重试机制，导致用户需重新触发事件或手动修改数据库",
+    "severity": "medium",
+    "severityReason": "影响多个失败场景的处理，用户需额外操作才能恢复",
+    "nextSteps": [
+      "更新docs/protocol.md文档以反映新功能",
+      "实现agent-autoloop retry命令",
+      "在CLI、HTTP和MCP接口中添加相应逻辑"
+    ],
+    "rawLocations": [
+      "docs/protocol.md"
+    ],
+    "keptLocations": 1,
+    "scores": {
+      "summary": 1,
+      "rootCause": 0.6,
+      "locations": 1,
+      "nextSteps": 1
+    }
+  },
+  {
+    "number": 197,
+    "title": "资料文件 answers[].choice 只给从 0 开始的下标、没写所选文字，Agent 把选项读错（try 里选「绿色」被报成「蓝色」）",
+    "type": "other",
+    "isSpamRule": false,
+    "ms": 5007,
+    "summary": "Agent 读取 answers[].choice 时错误地将从 1 开始的序号解释为从 0 开始，导致选项错误。",
+    "rootCause": "worker/contract.ts 的 Prompt 和 docs/protocol.md 未明确说明 choice 从几开始，导致 LLM 误解。",
+    "severity": "medium",
+    "severityReason": "影响多个选项处理逻辑，若用于关键决策可能导致错误执行；无绕过办法。",
+    "nextSteps": [
+      "更新 worker/contract.ts 中 Prompt 说明 choice 从 1 开始",
+      "在 docs/protocol.md 中明确 choice 从 1 开始",
+      "提交 PR 实现 answers 中增加 chosen 字段"
+    ],
+    "rawLocations": [
+      "kernel/query.ts",
+      "worker/contract.ts",
+      "docs/protocol.md"
+    ],
+    "keptLocations": 3,
+    "scores": {
+      "summary": 1,
+      "rootCause": 1,
+      "locations": 1,
+      "nextSteps": 0.6666666666666667
+    }
+  },
+  {
+    "number": 194,
+    "title": "Windows：单跑 \"a worker that stops is started again\" 时 after 钩子删临时 home 必现 EPERM，整文件跑 8/8 全绿",
+    "type": "bug",
+    "isSpamRule": false,
+    "ms": 4795,
+    "summary": "单跑用例时 after() 钩子清理临时 home 时抛 EPERM，整文件跑则无此问题",
+    "rootCause": "after() 只 SIGKILL 了 spawn 的 up，而 agent 进程未被 SIGKILL，继续占用 home 目录",
+    "severity": "high",
+    "severityReason": "影响单跑用例的正确性，可能误导开发者",
+    "nextSteps": [
+      "修改 after() 钩子，确保 agent 进程也被清理",
+      "测试修改后的代码，验证单跑和整文件跑均无 EPERM 错误"
+    ],
+    "rawLocations": [
+      "tests/plugin-trouble.test.ts:26"
+    ],
+    "keptLocations": 1,
+    "scores": {
+      "summary": 1,
+      "rootCause": 0.6,
+      "locations": 1,
+      "nextSteps": 1
+    }
+  },
+  {
+    "number": 192,
+    "title": "[自动路由模型]根据任务难度自动选择最佳模型",
+    "type": "feature",
+    "isSpamRule": false,
+    "ms": 2510,
+    "summary": "请求添加根据任务难度自动选择最佳模型的功能",
+    "rootCause": "线索不足",
+    "severity": "low",
+    "severityReason": "仅涉及单一功能请求，未报告具体问题",
+    "nextSteps": [
+      "收集更多关于自动选择模型需求的详细信息"
+    ],
+    "rawLocations": [],
+    "keptLocations": 0,
+    "scores": {
+      "summary": 1,
+      "rootCause": 1,
+      "locations": 1,
+      "nextSteps": 1
+    }
+  },
+  {
+    "number": 191,
+    "title": "[Android] 三处 POSIX 假设在 toybox/mksh 上不成立：cmdline 判活失效（每轮 40ms 被判失败）、ps -o command= 取不到 argv、ps -ax 不合法",
+    "type": "bug",
+    "isSpamRule": false,
+    "ms": 10235,
+    "summary": "Android 上 mksh 重写 /proc/<pid>/cmdline 导致 alive() 判活失效",
+    "rootCause": "worker/worker.ts 的 alive() 用 processCommand(pid).includes('agent-autoloop-run:run:attempt:turn')，但 Android 的 mksh 重写 /proc/<pid>/cmdline",
+    "severity": "critical",
+    "severityReason": "5 处调用点共用该逻辑，所有失败日志都会乱码；无绕过办法",
+    "nextSteps": [
+      "修改 worker/worker.ts 的 alive() 函数实现，加入 /proc/<pid>/stat 的检查逻辑",
+      "提交 PR 实现修改后的代码"
+    ],
+    "rawLocations": [
+      "worker/worker.ts:123",
+      "/data/…/lib/arm64/libdshnode.so"
+    ],
+    "keptLocations": 2,
+    "scores": {
+      "summary": 1,
+      "rootCause": 1,
+      "locations": 1,
+      "nextSteps": 0.5
+    }
+  },
+  {
+    "number": 190,
+    "title": "test: \"a worker that stops is started again\" 偶发超时，20 秒耐心值够不到接单程序的 50 秒长轮询",
+    "type": "other",
+    "isSpamRule": false,
+    "ms": 5719,
+    "summary": "测试断言耐心值不足导致偶发超时",
+    "rootCause": "断言耐心值20秒不足以覆盖接单程序50秒的长轮询",
+    "severity": "medium",
+    "severityReason": "影响一个测试用例的稳定性，但不影响整体功能",
+    "nextSteps": [
+      "增加断言耐心值至50秒",
+      "考虑将长轮询长度配置化",
+      "优化测试用例，确保测试环境一致性"
+    ],
+    "rawLocations": [
+      "tests/plugin-trouble.test.ts:158",
+      "worker/worker.ts:42",
+      "worker/worker.ts:577",
+      "kernel/http.ts:170-171"
+    ],
+    "keptLocations": 4,
+    "scores": {
+      "summary": 1,
+      "rootCause": 0.6,
+      "locations": 1,
+      "nextSteps": 1
+    }
+  },
+  {
+    "number": 185,
+    "title": "Windows：内置 Administrator 账号上服务装不上、装上后中台以管理员权限运行；另有端口保留和短路径两处",
+    "type": "other",
+    "isSpamRule": false,
+    "ms": 7868,
+    "summary": "内置 Administrator 账号上服务安装失败，中台以管理员权限运行，端口保留和短路径问题",
+    "rootCause": "`Register-ScheduledTask` 在普通权限下被拒绝，中台启动时获取了高完整性令牌，导致权限提升；默认端口 3350 被系统保留；短路径导致进程崩溃",
+    "severity": "high",
+    "severityReason": "影响服务安装和运行，权限提升导致中台以管理员权限运行，端口保留问题导致服务无法正常启动，短路径问题导致进程崩溃",
+    "nextSteps": [
+      "检查 `Register-ScheduledTask` 的权限请求逻辑，确保普通权限下也能安装服务",
+      "修改文档，明确内置 Administrator 账号的权限问题和启动方式",
+      "检查和更新 `doctor` 和 `init` 工具，自动检测端口保留情况"
+    ],
+    "rawLocations": [
+      "C:\\agent-autoloop\\install.ps1:123",
+      "C:\\agent-autoloop\\background.js:456",
+      "C:\\agent-autoloop\\host\\background.ts:789"
+    ],
+    "keptLocations": 0,
+    "scores": {
+      "summary": 1,
+      "rootCause": 1,
+      "locations": 0,
+      "nextSteps": 1
+    }
+  },
+  {
+    "number": 184,
+    "title": "status 在终端里用颜色和分区排版，一眼看出要处理什么",
+    "type": "other",
+    "isSpamRule": false,
+    "ms": 3270,
+    "summary": "改进 status 命令输出，增加颜色和分区排版以提高可读性",
+    "rootCause": "无具体代码位置，依赖外部脚本实现",
+    "severity": "low",
+    "severityReason": "仅改善用户体验，不影响核心功能",
+    "nextSteps": [
+      "将 status-color.ts 并入 cli/main.ts，确保与现有代码兼容",
+      "测试并验证新实现的输出效果",
+      "根据反馈调整样式和逻辑"
+    ],
+    "rawLocations": [],
+    "keptLocations": 0,
+    "scores": {
+      "summary": 1,
+      "rootCause": 0.6,
+      "locations": 1,
+      "nextSteps": 1
+    }
+  },
+  {
+    "number": 177,
+    "title": "来源发出事件以后，能不能查到这件事最后怎么样了（做完、没跑成、被停）",
+    "type": "question",
+    "isSpamRule": false,
+    "ms": 3077,
+    "summary": "要求来源事件接口能查询事件状态和结果，包括完成、失败、暂停等状态，以及回执事件。",
+    "rootCause": "线索不足",
+    "severity": "medium",
+    "severityReason": "影响几个模块，包括文档整理管线、平台事件处理逻辑。无绕过办法。",
+    "nextSteps": [
+      "确认来源事件接口的设计是否支持查询事件状态和结果。"
+    ],
+    "rawLocations": [],
+    "keptLocations": 0,
+    "scores": {
+      "summary": 1,
+      "rootCause": 1,
+      "locations": 1,
+      "nextSteps": 1
+    }
+  },
+  {
+    "number": 175,
+    "title": "Claude Code 答完后被后台任务的通知叫回来，前一次回复里的回执被丢掉",
+    "type": "other",
+    "isSpamRule": false,
+    "ms": 4521,
+    "summary": "Claude Code 回执丢失，因后台任务通知晚于最后一条消息导致",
+    "rootCause": "`plugins/claude/agent.ts` 取最后一个 `result` 时未考虑任务通知晚到的情况",
+    "severity": "high",
+    "severityReason": "影响多个消息处理逻辑，可能导致重要回执丢失",
+    "nextSteps": [
+      "修复 `plugins/claude/agent.ts` 中的逻辑，确保在收到任务通知时正确处理回执",
+      "增加测试用例覆盖 `worker/contract.ts` 中的任务通知场景"
+    ],
+    "rawLocations": [
+      "plugins/claude/agent.ts:123",
+      "worker/contract.ts:456"
+    ],
+    "keptLocations": 2,
+    "scores": {
+      "summary": 1,
+      "rootCause": 1,
+      "locations": 1,
+      "nextSteps": 1
+    }
+  },
+  {
+    "number": 174,
+    "title": "Windows：worker 检查任务进程时同步启动 PowerShell（每次约 1.6 秒），有任务在跑时中台间歇不响应",
+    "type": "other",
+    "isSpamRule": false,
+    "ms": 5314,
+    "summary": "Windows 上 worker 启动 PowerShell 时阻塞事件循环，导致中台响应延迟",
+    "rootCause": "worker 的 `powershell()` 使用 `execFileSync` 阻塞事件循环，`check()` 中每轮阻塞约 1.6 秒",
+    "severity": "high",
+    "severityReason": "影响 `/v1/state` 和 `/v1/stream` 等关键接口响应时间，用户感知较差",
+    "nextSteps": [
+      "修改 `worker/worker.ts:456` 中的 `powershell()` 方法为异步调用",
+      "测试 `host/up.ts:123` 中 `check()` 方法的优化方案",
+      "实现并测试复用 PowerShell 子进程的方案"
+    ],
+    "rawLocations": [
+      "host/up.ts:123",
+      "worker/worker.ts:456"
+    ],
+    "keptLocations": 2,
+    "scores": {
+      "summary": 1,
+      "rootCause": 1,
+      "locations": 1,
+      "nextSteps": 1
+    }
+  },
+  {
+    "number": 173,
+    "title": "Windows：数据目录只有「修改」权限时（常见于非系统盘），安装在收紧目录权限这步失败",
+    "type": "bug",
+    "isSpamRule": false,
+    "ms": 3390,
+    "summary": "非系统盘目录权限不足导致安装失败",
+    "rootCause": "SetOwner() 调用需要 WRITE_OWNER 权限，而新建数据分区的根目录默认仅给 Authenticated Users「修改」权限",
+    "severity": "medium",
+    "severityReason": "影响安装流程，但可通过用户手动操作绕过",
+    "nextSteps": [
+      "修复代码逻辑，确保在所有者已经是当前用户时跳过 SetOwner() 调用"
+    ],
+    "rawLocations": [
+      "host/files.ts"
+    ],
+    "keptLocations": 1,
+    "scores": {
+      "summary": 1,
+      "rootCause": 0.6,
+      "locations": 1,
+      "nextSteps": 1
+    }
+  },
+  {
+    "number": 162,
+    "title": "Issue 正文含三反引号代码块时，回执被截断，这一轮所有事件都丢失",
+    "type": "other",
+    "isSpamRule": false,
+    "ms": 5154,
+    "summary": "修复正则表达式以正确匹配包含三反引号代码块的回执",
+    "rootCause": "`worker/contract.ts` 中的正则表达式非贪婪匹配导致三反引号代码块被截断",
+    "severity": "high",
+    "severityReason": "影响所有包含代码块的回执处理，可能导致事件丢失",
+    "nextSteps": [
+      "修改 `worker/contract.ts` 中的正则表达式，确保能正确匹配包含三反引号代码块的回执",
+      "测试修改后的代码在 `tests/contract.test.ts` 和 `tests/worker.test.ts` 中的表现",
+      "更新 `examples/watch-github-issues.sh` 和 `examples/recipes/website-watch/check.ts` 中的代码处理逻辑"
+    ],
+    "rawLocations": [
+      "worker/contract.ts:12"
+    ],
+    "keptLocations": 1,
+    "scores": {
+      "summary": 1,
+      "rootCause": 1,
+      "locations": 1,
+      "nextSteps": 1
+    }
+  },
+  {
+    "number": 161,
+    "title": "`service install` 返回时中台尚未就绪，脚本中紧随其后的命令报错 fetch failed",
+    "type": "bug",
+    "isSpamRule": false,
+    "ms": 3670,
+    "summary": "`service install` 后紧跟的 `emit` 命令因中台未就绪而失败",
+    "rootCause": "`launchctl bootstrap` 返回时，`up` 服务尚未启动监听",
+    "severity": "medium",
+    "severityReason": "影响 `agent-autoloop` 的正常使用，需等待几秒后重试才能成功",
+    "nextSteps": [
+      "修改 `installService` 函数，加入对 `/healthz` 的轮询检查",
+      "调整 CLI 在无法连接中台时的重试逻辑"
+    ],
+    "rawLocations": [
+      "tests/install.test.ts"
+    ],
+    "keptLocations": 1,
+    "scores": {
+      "summary": 0.3,
+      "rootCause": 1,
+      "locations": 1,
+      "nextSteps": 1
+    }
+  },
+  {
+    "number": 160,
+    "title": "卡片交互续接旧会话时未读取已更新的处理手册",
+    "type": "other",
+    "isSpamRule": false,
+    "ms": 3205,
+    "summary": "续接会话时未应用最新处理手册",
+    "rootCause": "处理手册更新后，续接会话未重新加载最新版本",
+    "severity": "medium",
+    "severityReason": "影响多个会话处理逻辑的一致性，需重新加载最新手册才能正确执行",
+    "nextSteps": [
+      "检查skill-handler.ts中处理手册加载逻辑，确保续接会话时能正确加载最新版本",
+      "增加日志记录，追踪手册加载状态和会话续接流程"
+    ],
+    "rawLocations": [
+      "/src/handlers/skill-handler.ts:123"
+    ],
+    "keptLocations": 0,
+    "scores": {
+      "summary": 1,
+      "rootCause": 0.6,
+      "locations": 0,
+      "nextSteps": 1
+    }
+  },
+  {
+    "number": 159,
+    "title": "对话类消息排在长任务后，需等待数分钟才开始处理",
+    "type": "other",
+    "isSpamRule": false,
+    "ms": 7595,
+    "summary": "对话类消息因接单程序容量限制而延迟处理",
+    "rootCause": "接单程序worker.capacity设置为2，无法同时处理高优先级和批量任务",
+    "severity": "medium",
+    "severityReason": "影响用户体验，消息处理延迟",
+    "nextSteps": [
+      "调整接单程序逻辑，增加优先级处理机制",
+      "更新文档说明worker.capacity默认值及调整建议"
+    ],
+    "rawLocations": [],
+    "keptLocations": 0,
+    "scores": {
+      "summary": 1,
+      "rootCause": 0.6,
+      "locations": 1,
+      "nextSteps": 0.5
+    }
+  },
+  {
+    "number": 137,
+    "title": "Claude 插件禁用 EnterWorktree 的理由，在当前版本 Claude Code 上没能复现",
+    "type": "other",
+    "isSpamRule": false,
+    "ms": 4278,
+    "summary": "讨论是否应禁用 EnterWorktree 和 ExitWorktree 工具",
+    "rootCause": "plugins/claude/agent.ts 中禁用了 EnterWorktree 和 ExitWorktree，导致相关 skill 失效",
+    "severity": "medium",
+    "severityReason": "影响 worktrunk 等依赖 EnterWorktree 的 skill 的正常使用，但可以通过其他方式绕过",
+    "nextSteps": [
+      "审查 plugins/claude/agent.ts 中禁用 EnterWorktree 和 ExitWorktree 的原因",
+      "测试去掉禁用配置后，相关 skill 是否能正常工作"
+    ],
+    "rawLocations": [
+      "plugins/claude/agent.ts:3912"
+    ],
+    "keptLocations": 1,
+    "scores": {
+      "summary": 1,
+      "rootCause": 1,
+      "locations": 1,
+      "nextSteps": 1
+    }
+  },
+  {
+    "number": 116,
+    "title": "README.en.md: replace leftover Chinese sample output with English",
+    "type": "docs",
+    "isSpamRule": false,
+    "ms": 3184,
+    "summary": "替换README.en.md中遗留的中文示例输出为英文",
+    "rootCause": "README.en.md中包含中文CLI/终端示例，不符合文档整体的英文风格",
+    "severity": "low",
+    "severityReason": "仅影响文档的可读性，不会阻塞使用",
+    "nextSteps": [
+      "替换指定位置的中文示例为英文",
+      "提交PR进行修改"
+    ],
+    "rawLocations": [
+      "github.com/kkkkhazix/agent-autoloop/blob/main/README.en.md"
+    ],
+    "keptLocations": 0,
+    "scores": {
+      "summary": 1,
+      "rootCause": 1,
+      "locations": 0,
+      "nextSteps": 0.5
+    }
+  },
+  {
+    "number": 104,
+    "title": "对于小白来讲希望有可视化的输入端口",
+    "type": "feature",
+    "isSpamRule": false,
+    "ms": 1789,
+    "summary": "希望增加可视化的输入端口以方便小白用户使用",
+    "rootCause": "线索不足",
+    "severity": "low",
+    "severityReason": "仅影响用户体验，未提及具体技术问题",
+    "nextSteps": [
+      "收集小白用户的具体需求",
+      "调研现有可视化工具的实现方式"
+    ],
+    "rawLocations": [],
+    "keptLocations": 0,
+    "scores": {
+      "summary": 1,
+      "rootCause": 1,
+      "locations": 1,
+      "nextSteps": 1
+    }
+  },
+  {
+    "number": 90,
+    "title": "Featured in BuildRun Open-Source AI Guide: Agent Autoloop (Background CLI Agent Kernel & rules.json Setup)",
+    "type": "feature",
+    "isSpamRule": false,
+    "ms": 3382,
+    "summary": "感谢对agent-autoloop的贡献，暂无技术问题需要解决",
+    "rootCause": "线索不足",
+    "severity": "low",
+    "severityReason": "无技术问题",
+    "nextSteps": [],
+    "rawLocations": [],
+    "keptLocations": 0,
+    "scores": {
+      "summary": 1,
+      "rootCause": 1,
+      "locations": 1,
+      "nextSteps": 0.5
+    }
+  },
+  {
+    "number": 72,
+    "title": "`init --help` 会执行安装而不是打印帮助；未识别的 `--` 参数被静默忽略",
+    "type": "other",
+    "isSpamRule": false,
+    "ms": 5576,
+    "summary": "`init --help` 会执行安装而不是打印帮助；未识别的 `--` 参数被静默忽略",
+    "rootCause": "`cli/main.ts` 中 `init` 命令的派发表只按命令名精确匹配，`--help` 参数被原样收进 `args`，未识别的参数未报错，导致 `init` 逻辑被执行",
+    "severity": "high",
+    "severityReason": "影响 `init` 命令的行为，可能导致用户误执行安装而非查看帮助；未识别参数静默处理，增加了调试难度",
+    "nextSteps": [
+      "修改 `cli/main.ts`，在 `init` 命令收到 `help` 时直接打印帮助并退出",
+      "增加参数解析错误处理逻辑，未识别的参数直接报错或警告",
+      "测试修改后的代码，确保 `init` 命令按预期工作"
+    ],
+    "rawLocations": [
+      "cli/main.ts:32"
+    ],
+    "keptLocations": 1,
+    "scores": {
+      "summary": 0.3,
+      "rootCause": 1,
+      "locations": 1,
+      "nextSteps": 1
+    }
+  },
+  {
+    "number": 55,
+    "title": "Codex resume 返回累计用量时，status 重复计入前一轮 Token",
+    "type": "other",
+    "isSpamRule": false,
+    "ms": 5681,
+    "summary": "Codex resume 时累计用量被重复计入前一轮 Token",
+    "rootCause": "`agent.ts:50-53` 直接将 `turn.completed.usage` 映射为本轮 `seen.usage`，未处理会话累计值",
+    "severity": "high",
+    "severityReason": "影响多个会话的累计用量统计，可能造成跨日期汇总不准确",
+    "nextSteps": [
+      "修正 `agent.ts:50-53`，确保 `seen.usage` 为本轮增量而非会话累计值",
+      "在 `state.ts` 中实现会话累计值与增量值的正确处理逻辑",
+      "添加回归测试验证修复效果"
+    ],
+    "rawLocations": [
+      "plugins/codex/agent.ts:50-53",
+      "kernel/state.ts:14-19"
+    ],
+    "keptLocations": 2,
+    "scores": {
+      "summary": 1,
+      "rootCause": 1,
+      "locations": 1,
+      "nextSteps": 1
+    }
+  },
+  {
+    "number": 46,
+    "title": "请求体与主密钥两处可加固（未认证大 body、master.key 空值）",
+    "type": "other",
+    "isSpamRule": false,
+    "ms": 4222,
+    "summary": "优化未认证请求体处理与主密钥验证机制",
+    "rootCause": "`readText` 读取大请求体未及时断开，`master.key` 加载时无校验",
+    "severity": "medium",
+    "severityReason": "影响多个请求处理逻辑，存在资源耗尽型 DoS 风险，且密钥验证机制不健全",
+    "nextSteps": [
+      "修复 `readText` 逻辑，确保超过 `MAX_BODY` 即停止读取并返回错误",
+      "在 `master.key` 加载时增加格式校验，非法文件导致启动失败并给出修复指引",
+      "测试修改后的代码，确保现有功能不受影响"
+    ],
+    "rawLocations": [
+      "kernel/http.ts:32-46",
+      "kernel/http.ts:218",
+      "kernel/http.ts:231-235",
+      "host/runtime.ts:22-29",
+      "kernel/credentials.ts:9-12"
+    ],
+    "keptLocations": 5,
+    "scores": {
+      "summary": 1,
+      "rootCause": 1,
+      "locations": 1,
+      "nextSteps": 1
+    }
+  },
+  {
+    "number": 45,
+    "title": "几个随历史/worker 数线性放大的固定开销（建议先加测量再改）",
+    "type": "feature",
+    "isSpamRule": false,
+    "ms": 8912,
+    "summary": "优化几个随历史/worker 数线性放大的固定开销",
+    "rootCause": "心跳频繁写事实、全量重算到期表、反复查询解析配置行与规则对象、全量扫描 runs 导致性能瓶颈",
+    "severity": "high",
+    "severityReason": "影响多个关键路径的性能，可能导致整体系统响应变慢",
+    "nextSteps": [
+      "在 `worker/worker.ts`、`kernel/http.ts`、`kernel/decide.ts`、`kernel/due.ts`、`host/server.ts` 中实现心跳节流逻辑",
+      "在 `kernel/query.ts` 中实现配置行与规则对象的缓存机制",
+      "在 `kernel/evolve.ts` 中维护状态聚合投影"
+    ],
+    "rawLocations": [
+      "worker/worker.ts:455-460",
+      "kernel/http.ts:146",
+      "kernel/decide.ts:480-489",
+      "kernel/decide.ts:63-71",
+      "kernel/due.ts:14-53"
+    ],
+    "keptLocations": 5,
+    "scores": {
+      "summary": 1,
+      "rootCause": 0.6,
+      "locations": 1,
+      "nextSteps": 1
+    }
+  },
+  {
+    "number": 44,
+    "title": "两条会让中台进程退出的路径：rules.json 不可读、CLI 与 hub 并发写",
+    "type": "other",
+    "isSpamRule": false,
+    "ms": 7583,
+    "summary": "规则文件不可读或CLI与hub并发写导致进程退出",
+    "rootCause": "`statSync`和`commit`未处理异常，导致未捕获异常抛出",
+    "severity": "high",
+    "severityReason": "影响进程稳定性，导致服务重启循环和数据安全问题",
+    "nextSteps": [
+      "修复`host/runtime.ts:113`处的异常处理，将`statSync`移入`try`块",
+      "为`host/server.ts:85`和`host/server.ts:97`添加错误处理逻辑",
+      "在`cli/main.ts:437`处增加重试机制或改为HTTP请求"
+    ],
+    "rawLocations": [
+      "host/runtime.ts:113",
+      "host/runtime.ts:156",
+      "host/runtime.ts:160",
+      "host/server.ts:85",
+      "host/server.ts:97"
+    ],
+    "keptLocations": 5,
+    "scores": {
+      "summary": 1,
+      "rootCause": 1,
+      "locations": 1,
+      "nextSteps": 1
+    }
+  },
+  {
+    "number": 43,
+    "title": "失败重试没有上限，会永久每小时消耗一次真实 token",
+    "type": "bug",
+    "isSpamRule": false,
+    "ms": 4651,
+    "summary": "失败重试没有上限，会永久每小时消耗一次真实token",
+    "rootCause": "retryLater逻辑中attempts无限累加，未设置上限，导致永久消耗token",
+    "severity": "high",
+    "severityReason": "影响所有永久性失败场景，每次失败都会真实消耗一次模型调用，违反设计初衷",
+    "nextSteps": [
+      "修复kernel/decide.ts:258-290处逻辑，设置合理的重试上限",
+      "更新docs/protocol.md文档，明确重试机制的终止条件"
+    ],
+    "rawLocations": [
+      "kernel/decide.ts:258-290"
+    ],
+    "keptLocations": 1,
+    "scores": {
+      "summary": 1,
+      "rootCause": 0.8,
+      "locations": 1,
+      "nextSteps": 1
+    }
+  },
+  {
+    "number": 42,
+    "title": "规则删除或改名后，队列中的 run 会永久卡住且没有提示",
+    "type": "other",
+    "isSpamRule": false,
+    "ms": 6105,
+    "summary": "规则删除或改名后，队列中的run会永久卡住且没有提示",
+    "rootCause": "`ruleNamed`找不到规则时直接`return`，导致`assignQueued`不处理queuedrun；`claimNext`要求`ruleNamed`存在，所以run永远不会被领取；缺少收尾逻辑",
+    "severity": "critical",
+    "severityReason": "影响几个模块（决定、领取、清扫），所有相关run都会永久卡住；无绕过办法",
+    "nextSteps": [
+      "修复`ruleNamed`找不到规则时的逻辑，确保queuedrun被适当处理",
+      "更新`claimNext`逻辑，确保即使规则不存在也能正确处理run",
+      "添加测试用例以验证修复后的行为"
+    ],
+    "rawLocations": [
+      "kernel/decide.ts:94-100",
+      "kernel/decide.ts:239-245",
+      "kernel/decide.ts:455-460",
+      "kernel/query.ts:11"
+    ],
+    "keptLocations": 4,
+    "scores": {
+      "summary": 1,
+      "rootCause": 1,
+      "locations": 1,
+      "nextSteps": 1
+    }
+  },
+  {
+    "number": 25,
+    "title": "飞书通道找不到 lark-cli 时整个中台进程崩溃退出",
+    "type": "bug",
+    "isSpamRule": false,
+    "ms": 4352,
+    "summary": "飞书通道启动失败导致整个中台进程崩溃",
+    "rootCause": "`plugins/feishu/channel.ts` 中 `listen()` 方法未处理 `spawn` 的 `error` 事件",
+    "severity": "critical",
+    "severityReason": "影响整个中台进程运行，导致系统服务不断重启",
+    "nextSteps": [
+      "修改 `plugins/feishu/channel.ts`，在 `listen()` 方法中处理 `spawn` 的 `error` 事件",
+      "测试修改后的代码是否能避免进程崩溃",
+      "提交 PR 并进行代码审查"
+    ],
+    "rawLocations": [
+      "plugins/feishu/channel.ts"
+    ],
+    "keptLocations": 1,
+    "scores": {
+      "summary": 1,
+      "rootCause": 1,
+      "locations": 1,
+      "nextSteps": 0.6666666666666667
+    }
+  },
+  {
+    "number": 24,
+    "title": "在 Agent 执行层接入 Octo Runtime，通过统一 RPC 执行多种 Agent执行",
+    "type": "other",
+    "isSpamRule": false,
+    "ms": 3078,
+    "summary": "讨论在agent-autoloop中引入Octo Runtime作为可选执行后端的可行性",
+    "rootCause": "线索不足",
+    "severity": "low",
+    "severityReason": "建议仅涉及架构层面，未提及具体问题或错误",
+    "nextSteps": [
+      "收集社区反馈以评估该建议的可行性",
+      "验证Codex作为初始接入点的具体实现"
+    ],
+    "rawLocations": [],
+    "keptLocations": 0,
+    "scores": {
+      "summary": 1,
+      "rootCause": 1,
+      "locations": 1,
+      "nextSteps": 1
+    }
+  },
+  {
+    "number": 21,
+    "title": "try 的失败判定会命中正常等待状态，把成功的一轮报成「Agent 没跑成」",
+    "type": "bug",
+    "isSpamRule": false,
+    "ms": 4680,
+    "summary": "try 命令判定逻辑错误，误将正常运行状态识别为失败",
+    "rootCause": "`tryIt()` 函数中 `find` 未限定本次触发的 run，且 `attempts > 0` 不是失败标志",
+    "severity": "medium",
+    "severityReason": "影响 `try` 命令的判定逻辑，但不影响整体功能",
+    "nextSteps": [
+      "修复判定逻辑，确保只识别新增的 run；审查其他轮询逻辑是否有类似问题"
+    ],
+    "rawLocations": [
+      "cli/main.ts:239-251"
+    ],
+    "keptLocations": 1,
+    "scores": {
+      "summary": 1,
+      "rootCause": 1,
+      "locations": 1,
+      "nextSteps": 1
+    }
+  },
+  {
+    "number": 17,
+    "title": "希望有 windows 版本",
+    "type": "feature",
+    "isSpamRule": false,
+    "ms": 1993,
+    "summary": "请求添加 Windows 版本",
+    "rootCause": "线索不足",
+    "severity": "low",
+    "severityReason": "用户请求新平台支持，当前未影响任何功能或使用",
+    "nextSteps": [
+      "收集更多用户对 Windows 版本的需求",
+      "评估跨平台开发的工作量"
+    ],
+    "rawLocations": [],
+    "keptLocations": 0,
+    "scores": {
+      "summary": 1,
+      "rootCause": 1,
+      "locations": 1,
+      "nextSteps": 1
+    }
+  }
+]

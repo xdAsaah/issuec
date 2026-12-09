@@ -92,8 +92,14 @@ export const LOW_CONFIDENCE = 0.6;
  */
 export const HIGH_CONFIDENCE = 0.8;
 
-/** 当前提示词版本，参与缓存键（SPEC §5.1） */
-export const PROMPT_VERSION = 'v1';
+/**
+ * 当前提示词版本，参与缓存键（SPEC §5.1）。
+ *
+ * v2（ADR-026）：新增 isSpam 判定 + 把规则层本地信号传给模型。
+ * v3（ADR-034）：分诊输出新增 severity / severityReason / oneLiner。
+ * 提示词变了，旧缓存结论不可复用，必须升版。
+ */
+export const PROMPT_VERSION = 'v3';
 
 /**
  * 重复检测展示阈值（M1.4 用真实基准集校准，ADR-018）。

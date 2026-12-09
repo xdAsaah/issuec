@@ -27,6 +27,8 @@ function makeCard(overrides: Partial<TriageCard> = {}): TriageCard {
     owners: [],
     actions: [],
     evidence: [],
+    isSpam: false,
+    spamReason: '',
     model: { provider: 'ollama', name: 'qwen2.5:7b' },
     generatedAt: Date.now(),
     promptVersion: 'v1',
@@ -44,11 +46,15 @@ describe('TriageCard 契约', () => {
     expect(TriageCardSchema.safeParse(bad).success).toBe(false);
   });
 
-  it('拒绝越界质量分', () => {
-    const bad = makeCard({
-      quality: { score: 120, gaps: [], deductions: [] },
-    });
-    expect(TriageCardSchema.safeParse(bad).success).toBe(false);
+  it('质量只保留缺口，多余字段被剥离（ADR-028 删除分数）', () => {
+    const parsed = TriageCardSchema.safeParse(
+      makeCard({
+        // 旧格式带 score/deductions，应被 zod 剥离而非报错——保证旧缓存可读
+        quality: { score: 120, gaps: [], deductions: [] } as never,
+      })
+    );
+    expect(parsed.success).toBe(true);
+    expect(parsed.success && 'score' in parsed.data.quality).toBe(false);
   });
 
   it('拒绝未知 issue 类型', () => {

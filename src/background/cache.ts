@@ -67,6 +67,18 @@ export async function setCachedCard(
   now = Date.now()
 ): Promise<void> {
   const storageKey = STORAGE_KEYS.cacheKey(key.owner, key.repo, key.number);
+
+  // 只升不降（ADR-034）：列表页预取写的是轻量卡片，
+  // 若直接覆盖已有的完整卡片，用户从列表点进详情页时反而丢失报告，
+  // 每次都要重跑完整分诊。因此完整卡片不被轻量结果覆盖。
+  if (card.detailLevel === 'light') {
+    const existing = await getCachedCard(key, model, now);
+    if (existing?.detailLevel === 'full') {
+      await touch(storageKey, now);
+      return;
+    }
+  }
+
   const record: CacheRecord = {
     card,
     cachedAt: now,

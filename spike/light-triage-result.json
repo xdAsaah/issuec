@@ -1,0 +1,98 @@
+[
+  {
+    "number": 325,
+    "title": "resume 可以写轮数：一个会话接够 N 轮就开新的",
+    "type": "feature",
+    "severity": "medium",
+    "oneLiner": "增加会话轮数限制功能",
+    "severityReason": "增加对会话轮数的控制",
+    "isSpam": false,
+    "lightMs": 10033,
+    "fullMs": 3244,
+    "problems": []
+  },
+  {
+    "number": 323,
+    "title": "功能建议：把活交给飞书群里的某个 bot（在话题里 @ 它，等它回复结论），作为一种 Agent",
+    "type": "feature",
+    "severity": "medium",
+    "oneLiner": "建议新增飞书bot作为Agent，改进群内协作",
+    "severityReason": "新增一种与现有系统兼容的Agent模式，涉及多处流程调整",
+    "isSpam": false,
+    "lightMs": 1916,
+    "fullMs": 4315,
+    "problems": []
+  },
+  {
+    "number": 348,
+    "title": "The reason a run failed keeps half a character when the CLI printed more than 300 units",
+    "type": "bug",
+    "severity": "low",
+    "oneLiner": "打印失败原因时截断了半个字符",
+    "severityReason": "打印失败原因时截断了半个字符，影响用户体验",
+    "isSpam": false,
+    "lightMs": 2016,
+    "fullMs": 3956,
+    "problems": []
+  },
+  {
+    "number": 362,
+    "title": "改规则的 group 后，在跑和排队的 run 按旧组计数，同一条规则会同时跑两轮",
+    "type": "bug",
+    "severity": "medium",
+    "oneLiner": "规则更改组后，同一规则在同一时间跑两轮",
+    "severityReason": "同一规则在同一时间跑两轮，违反预期",
+    "isSpam": false,
+    "lightMs": 2211,
+    "fullMs": 4259,
+    "problems": []
+  },
+  {
+    "number": 269,
+    "title": "worker 第一次没找到 Agent 程序后一直报「找不到」，直到重启",
+    "type": "bug",
+    "severity": "high",
+    "oneLiner": "worker 第一次找不到程序后多次运行均报错，需重启恢复",
+    "severityReason": "核心功能不可用，影响多次运行",
+    "isSpam": false,
+    "lightMs": 1641,
+    "fullMs": 4171,
+    "problems": []
+  },
+  {
+    "number": 90,
+    "title": "Featured in BuildRun Open-Source AI Guide: Agent Autoloop (Background CLI Agent Kernel & rules.json Setup)",
+    "type": "feature",
+    "severity": "low",
+    "oneLiner": "推广 BuildRun AI 指南，包含 agent-autoloop 介绍",
+    "severityReason": "推广项目",
+    "isSpam": true,
+    "lightMs": 1504,
+    "fullMs": 3722,
+    "problems": []
+  },
+  {
+    "number": 177,
+    "title": "来源发出事件以后，能不能查到这件事最后怎么样了（做完、没跑成、被停）",
+    "type": "question",
+    "severity": "medium",
+    "oneLiner": "请求 API 支持查询事件状态",
+    "severityReason": "希望 API 能提供事件状态查询功能",
+    "isSpam": false,
+    "lightMs": 2201,
+    "fullMs": 4138,
+    "problems": []
+  },
+  {
+    "number": 394,
+    "title": "worker：超时后未确认进程组已停止，仍清除跟踪并允许重试",
+    "type": "bug",
+    "severity": "medium",
+    "oneLiner": "超时后未确认停止，旧执行可能重试重叠",
+    "severityReason": "超时后未确认进程组停止，旧执行可能与重试重叠",
+    "isSpam": false,
+    "lightMs": 2906,
+    "fullMs": 4665,
+    "problems": []
+  }
+]
