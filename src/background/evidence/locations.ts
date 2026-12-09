@@ -37,17 +37,34 @@ export interface ParsedLocation {
  *
  * 无法识别时返回 path = raw、line = null——不丢弃，
  * 因为模型可能给了个不带行号的路径（如 `worker/agents.ts`），那也有参考价值。
+ *
+ * 会剥掉 diff 前缀 `a/` / `b/`（ADR-042）：issue 里贴 diff 很常见，
+ * 模型会把 `--- a/worker/worker.ts` 里的 `a/worker/worker.ts` 当成真路径。
+ * 实测 95 条样本里有 3 处这种，用户点开就是 404——路径错了比不给更糟。
  */
 export function parseLocation(raw: string): ParsedLocation {
   const trimmed = raw.trim();
   const m = trimmed.match(LOCATION_RE);
-  if (!m) return { raw: trimmed, path: trimmed, line: null };
+  if (!m) return { raw: trimmed, path: stripDiffPrefix(trimmed), line: null };
   const lineNum = Number(m[2]);
   return {
     raw: trimmed,
-    path: (m[1] ?? trimmed).replace(/\\/g, '/'),
+    path: stripDiffPrefix((m[1] ?? trimmed).replace(/\\/g, '/')),
     line: Number.isFinite(lineNum) && lineNum > 0 ? lineNum : null,
   };
+}
+
+/**
+ * 去掉 git diff 的 `a/` / `b/` 前缀。
+ *
+ * 只剥一层，且要求剥完后仍像个路径（含 `/`）——
+ * 避免把真实的 `a/foo.ts`（如果真有这个目录）误改。
+ * 判断依据：`a/` 或 `b/` 后必须还有至少一级目录，
+ * 因为 diff 里的路径一定是 `a/dir/file.ts` 这种形式。
+ */
+function stripDiffPrefix(path: string): string {
+  const m = path.match(/^[ab]\/((?:[\w.-]+\/)+[\w.-]+\.[a-z]{1,6})$/i);
+  return m ? (m[1] ?? path) : path;
 }
 
 /**
@@ -67,16 +84,61 @@ export function extractLocationsFromText(text: string): string[] {
 /**
  * 闸①：位置是否能在 issue 原文中找到。
  *
- * 判定规则：`path:line` 整体出现，或 path 与行号分别出现都算通过。
- * 放宽到「分别出现」是因为模型常把 `file.ts:92` 写成 `file.ts` 在正文、
- * 行号在另一处（如「第 92 行」），这种仍是有效引用。
+ * 判定规则（ADR-042 收紧）：
+ * 1. `path:line` 整体出现 → 通过（最可靠）
+ * 2. 只有路径、没有行号 → 通过
+ * 3. 路径在原文、行号也以**位置形式**出现在路径附近 → 通过
+ *
+ * 第 3 条为什么必须收紧：原实现只要求行号数字在全文任意位置出现，
+ * 实测 23.2% 的「通过」是误判——
+ *   #384 `kernel/due.ts:12`：原文是 `at(12) + 1`，和行号毫无关系
+ *   #386 `plugins/codex/agent.ts:42`：原文是 diff 的 `@@ -23,7 +42,7 @@`
+ * 用户看到「第 12 行」去点开，发现完全对不上——这比不给行号更糟。
+ *
+ * 但也不能只看距离：实测 #375 的 `worker/worker.ts`: - `:339`, `:443`, `:454`
+ * 全是真行号，只是列表长、超出了一开始的 120 字符窗口。
+ * 所以改为判断**行号前面有没有位置语义的前缀**（冒号 / #L / 第 N 行）。
  */
 export function isInIssueText(loc: ParsedLocation, issueText: string): boolean {
   if (issueText.includes(loc.raw)) return true;
   if (!issueText.includes(loc.path)) return false;
   if (loc.line === null) return true;
-  // 路径存在但行号写法不同：要求行号数字也出现
-  return new RegExp(`\\b${loc.line}\\b`).test(issueText);
+  return isLineNearPath(loc.path, loc.line, issueText);
+}
+
+/**
+ * 行号是否以「位置」的形式出现在路径附近（±120 字符）。
+ *
+ * 关键在于**行号前面是什么字符**，而不是距离多远（ADR-042 二轮修正）：
+ *   ✅ `worker/worker.ts`: `:339`, `:443`   ← 冒号前缀，是位置列表
+ *   ✅ `kernel/decide.ts#L397-L426`          ← GitHub URL 格式
+ *   ✅ `worker/agents.ts 第 92 行`            ← 中文「第 N 行」
+ *   ❌ `kernel/due.ts ... at(12) + 1`        ← 括号，是表达式不是行号
+ *
+ * 首版用「距离 120 字符内」判定，实测误伤 #375：
+ * 它的正文是 `worker/worker.ts`: - `:339`, `:443`, `:454` —— 全是真行号，
+ * 只是列表拉得长，411/416 超出了窗口。按字符距离判断根本不理解语义。
+ *
+ * 现在只认带位置语义的前缀，宁可漏判（降级为只给路径），也不误杀真行号。
+ */
+function isLineNearPath(path: string, line: number, text: string): boolean {
+  const WINDOW = 120;
+  // 带位置语义的写法：冒号前缀、GitHub URL 的 #L、中文「第 N 行」
+  const patterns = [
+    new RegExp(`:${line}(?!\\d)`), // :339
+    new RegExp(`#L${line}(?!\\d)`), // #L397
+    new RegExp(`第\\s*${line}\\s*行`), // 第 92 行
+  ];
+  let from = 0;
+  while (true) {
+    const idx = text.indexOf(path, from);
+    if (idx < 0) return false;
+    const start = Math.max(0, idx - WINDOW);
+    const end = Math.min(text.length, idx + path.length + WINDOW);
+    const window = text.slice(start, end);
+    if (patterns.some((re) => re.test(window))) return true;
+    from = idx + path.length;
+  }
 }
 
 /**

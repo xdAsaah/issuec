@@ -70,7 +70,10 @@ export function buildTaskPrompt({ card, body }: TaskCardInput): string {
   lines.push('');
 
   // 摘要：报告优先，其次一句话结论（ADR-034）
-  const summary = report?.summary || verdict?.oneLiner || '';
+  // 与标题重复时跳过（ADR-043）：上面「## 问题」已经写了标题，重复没有信息量
+  const rawSummary = report?.summary || verdict?.oneLiner || '';
+  const summary =
+    rawSummary && !isTitleRestatement(rawSummary, card.issueTitle) ? rawSummary : '';
   if (summary) {
     lines.push(`## 摘要`);
     lines.push(summary);
@@ -143,6 +146,24 @@ export function buildTaskPrompt({ card, body }: TaskCardInput): string {
 }
 
 /**
+ * 摘要是否只是标题的复述（ADR-043）。
+ *
+ * 实测 #42：模型把标题去掉空格、原样当作摘要返回。列表页和详情页都已经
+ * 显示了标题，摘要再重复一遍既占空间又没信息，属于纯粹的噪音。
+ *
+ * 提示词已要求「换一种说法」，但小模型仍会偶发照抄。这里做确定性兜底：
+ * 展示层不重复渲染，而不是指望模型每次都遵守。
+ */
+export function isTitleRestatement(summary: string, title: string): boolean {
+  const norm = (s: string) =>
+    s
+      .replace(/[\s，。、：；！？,.:;!?"'`（）()[\]【】—\-…]/g, '')
+      .toLowerCase();
+  const a = norm(summary);
+  return a.length > 0 && a === norm(title);
+}
+
+/**
  * 一句话结论：让使用者在列表或卡片顶部 3 秒内判断「要不要管」。
  *
  * 优先用报告摘要；没有报告时退化为标题 + 类型。
@@ -150,6 +171,9 @@ export function buildTaskPrompt({ card, body }: TaskCardInput): string {
 export function buildOneLiner(card: TriageCard): string {
   if (card.isSpam) return '疑似推广内容，可忽略';
   if (card.verdict?.oneLiner) return card.verdict.oneLiner;
-  if (card.report?.summary) return card.report.summary;
+  // 摘要只是复述标题时不显示——那等于把标题再说一遍（ADR-043）
+  if (card.report?.summary && !isTitleRestatement(card.report.summary, card.issueTitle)) {
+    return card.report.summary;
+  }
   return `${TYPE_TEXT[card.type.value] ?? card.type.value}：${card.issueTitle}`;
 }

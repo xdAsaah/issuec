@@ -4,7 +4,7 @@
 // - 只做轻量标记，不改变列表原有布局（徽标 absolute 展开，避免撑开行高）；
 // - 点击徽标只展开理由，不跳转；
 // - 样式一次性注入，全部类名带 issuec- 前缀，避免污染 GitHub 页面。
-import { buildTaskPrompt } from '@shared/taskcard';
+import { buildTaskPrompt, isTitleRestatement } from '@shared/taskcard';
 import type { TriageCard } from '@shared/types';
 
 const STYLE_ID = 'issuec-signal-style';
@@ -425,7 +425,12 @@ export function renderSignal(
 
   // 一句话结论（ADR-034）：这是列表页「减负」的核心——
   // 不点开就能知道这条大概是什么事，而不用逐条点进去看。
-  const oneLiner = card.isSpam ? '疑似推广，可忽略' : (card.verdict?.oneLiner || card.report?.summary || '');
+  // 摘要若只是复述标题则不显示（ADR-043）：列表里标题就在旁边，重复等于噪音。
+  const rawOneLiner = card.isSpam
+    ? '疑似推广，可忽略'
+    : card.verdict?.oneLiner || card.report?.summary || '';
+  const oneLiner =
+    !card.isSpam && isTitleRestatement(rawOneLiner, card.issueTitle) ? '' : rawOneLiner;
   if (oneLiner) {
     const line = doc.createElement('span');
     line.className = 'issuec-oneliner';

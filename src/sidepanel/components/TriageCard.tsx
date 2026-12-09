@@ -3,7 +3,7 @@
 // 展示原则：无证据的动作不展示（与 sanitizeTriageCard 形成双重保障）；
 // 低置信建议降级为「仅供参考」，弱化视觉权重。
 import { HIGH_CONFIDENCE, LOW_CONFIDENCE } from '@shared/constants';
-import { buildTaskPrompt } from '@shared/taskcard';
+import { buildTaskPrompt, isTitleRestatement } from '@shared/taskcard';
 import type { TriageCard } from '@shared/types';
 import { useState } from 'react';
 
@@ -53,11 +53,15 @@ function ReportView({
   report,
   typeValue,
   typeRationale,
+  issueTitle,
 }: {
   report: NonNullable<TriageCard['report']>;
   typeValue: TriageCard['type']['value'];
   typeRationale: string;
+  issueTitle: string;
 }) {
+  // 摘要与标题重复时不再显示（ADR-043）：上面已经有标题，重复等于噪音
+  const showSummary = report.summary && !isTitleRestatement(report.summary, issueTitle);
   return (
     <>
       <div className="card report-card">
@@ -68,9 +72,11 @@ function ReportView({
           </span>
         </div>
 
-        <div style={{ marginTop: 8 }}>
-          <div className="report-summary">{report.summary}</div>
-        </div>
+        {showSummary && (
+          <div style={{ marginTop: 8 }}>
+            <div className="report-summary">{report.summary}</div>
+          </div>
+        )}
         {/* 类型理由：此前只存在数据里，UI 从不展示（ADR-030）。
             用户想知道「为什么判成 bug」，这是模型已经写好的答案，不展示等于白算。 */}
         {typeRationale && (
@@ -373,6 +379,7 @@ export default function TriageCardView({
           report={card.report}
           typeValue={card.type.value}
           typeRationale={card.type.rationale}
+          issueTitle={card.issueTitle}
         />
       )}
 

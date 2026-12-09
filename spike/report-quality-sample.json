@@ -1,0 +1,228 @@
+[
+  {
+    "number": 375,
+    "title": "The worker cuts its own failure text by UTF-16 unit, so a plugin error can hand the hub half a character",
+    "type": "bug",
+    "isSpamRule": false,
+    "ms": 9055,
+    "summary": "worker 在记录错误信息时截断了半个字符，导致错误信息不完整并传递给 hub",
+    "rootCause": "worker/worker.ts:339, worker/worker.ts:411, worker/worker.ts:416, protocol/validate.ts:94-95, worker/worker.ts:443, worker/worker.ts:454 使用 slice 方法按 UTF-16 单元截断错误信息，未处理代理对边界情况",
+    "severity": "high",
+    "severityReason": "影响错误信息的完整性和准确性，导致 hub 收到不完整的错误信息，可能影响调试和问题定位",
+    "nextSteps": [
+      "检查 worker/worker.ts:339, worker/worker.ts:411, worker/worker.ts:416, protocol/validate.ts:94-95, worker/worker.ts:443, worker/worker.ts:454 处理错误信息的逻辑，确认是否使用 fit 方法截断错误信息",
+      "添加测试用例验证修复方案，确保截断后的错误信息既完整又符合预期",
+      "核实 fit 方法是否已在其他类似场景中被正确使用，确保一致性"
+    ],
+    "rawLocations": [
+      "worker/worker.ts:339",
+      "worker/worker.ts:411",
+      "worker/worker.ts:416",
+      "protocol/validate.ts:94-95",
+      "worker/worker.ts:443"
+    ],
+    "keptLocations": 4,
+    "scores": {
+      "summary": 1,
+      "rootCause": 1,
+      "locations": 0.8,
+      "severity": 1,
+      "nextSteps": 0.6666666666666667
+    }
+  },
+  {
+    "number": 348,
+    "title": "The reason a run failed keeps half a character when the CLI printed more than 300 units",
+    "type": "bug",
+    "isSpamRule": false,
+    "ms": 4506,
+    "summary": "截断失败导致失败原因字符串中包含半个字符，显示为乱码",
+    "rootCause": "worker/agents.ts:92的tail()按UTF-16单位截断，未处理边界情况",
+    "severity": "medium",
+    "severityReason": "影响失败原因字符串的正确显示，用户阅读时可能产生混淆",
+    "nextSteps": [
+      "修复worker/agents.ts:92的tail()函数，确保截断时处理好UTF-16边界情况",
+      "验证修复是否在worker/contract.ts:112处解决了问题"
+    ],
+    "rawLocations": [
+      "worker/agents.ts:92",
+      "cli/status.ts:141",
+      "worker/contract.ts:112",
+      "worker/worker.ts:168",
+      "kernel/decide.ts:379"
+    ],
+    "keptLocations": 5,
+    "scores": {
+      "summary": 1,
+      "rootCause": 1,
+      "locations": 1,
+      "severity": 1,
+      "nextSteps": 1
+    }
+  },
+  {
+    "number": 283,
+    "title": "功能建议：让新任务复用用户明确要求记住的卡片反馈",
+    "type": "feature",
+    "isSpamRule": false,
+    "ms": 8830,
+    "summary": "添加可选 Skill 或场景模板，以实现新任务复用用户明确要求记住的卡片反馈",
+    "rootCause": "现有行为仅记录用户定过和拒绝过的事，但未提供机制让新任务复用这些明确的反馈",
+    "severity": "medium",
+    "severityReason": "当前实现未提供机制让新任务复用用户明确的反馈，但不影响核心功能，仅增加便利性",
+    "nextSteps": [
+      "编写一个示例 Skill，展示如何记录和复用用户明确的反馈",
+      "更新文档，说明如何在新任务中读取和应用这些反馈",
+      "收集反馈，验证示例的有效性并进行改进"
+    ],
+    "rawLocations": [
+      "https://github.com/KKKKhazix/agent-autoloop/blob/c9ec4a187cab49627947e7e33db265ec143db3b8/skills/agent-autoloop/skill.md",
+      "https://github.com/KKKKhazix/agent-autoloop/blob/c9ec4a187cab49627947e7e33db265ec143db3b8/kernel/query.ts",
+      "https://github.com/KKKKhazix/agent-autoloop/blob/c9ec4a187cab49627947e7e33db265ec143db3b8/docs/protocol.md"
+    ],
+    "keptLocations": 2,
+    "scores": {
+      "summary": 1,
+      "rootCause": 0.6,
+      "locations": 0.6666666666666666,
+      "severity": 1,
+      "nextSteps": 0.6666666666666667
+    }
+  },
+  {
+    "number": 275,
+    "title": "增加 HiRoute 接入示例，减少后台任务的主力模型 Token 消耗",
+    "type": "other",
+    "isSpamRule": false,
+    "ms": 2814,
+    "summary": "增加 HiRoute 接入示例，优化 Token 使用效率",
+    "rootCause": "现有示例未涵盖第三方网关接入，导致用户需自行探索",
+    "severity": "low",
+    "severityReason": "仅涉及新功能示例，不影响现有功能",
+    "nextSteps": [
+      "编写 HiRoute 接入示例文档，包括示例代码和配置说明",
+      "在 Autoloop 文档中添加 HiRoute 接入部分"
+    ],
+    "rawLocations": [
+      "https://hiroute.ai/"
+    ],
+    "keptLocations": 1,
+    "scores": {
+      "summary": 1,
+      "rootCause": 0.6,
+      "locations": 1,
+      "severity": 1,
+      "nextSteps": 1
+    }
+  },
+  {
+    "number": 269,
+    "title": "worker 第一次没找到 Agent 程序后一直报「找不到」，直到重启",
+    "type": "other",
+    "isSpamRule": false,
+    "ms": 3016,
+    "summary": "查找失败的结果被缓存，导致后续每轮都直接报错",
+    "rootCause": "findProgram 把未找到的结果缓存进 found，后续调用直接跳过查找",
+    "severity": "high",
+    "severityReason": "影响使用，worker 在程序短暂不存在时无法正常运行，需重启才能恢复",
+    "nextSteps": [
+      "修改 worker/agents.ts:123，只缓存找到的路径，未找到时抛错并重新查找"
+    ],
+    "rawLocations": [
+      "worker/agents.ts:123"
+    ],
+    "keptLocations": 1,
+    "scores": {
+      "summary": 1,
+      "rootCause": 0.8,
+      "locations": 1,
+      "severity": 0,
+      "nextSteps": 1
+    }
+  },
+  {
+    "number": 233,
+    "title": "init 不校验 --command 里的程序是否存在：装好了但规则永远跑不起来",
+    "type": "bug",
+    "isSpamRule": false,
+    "ms": 2683,
+    "summary": "init阶段未校验--command参数指定的程序是否存在，导致规则无法运行",
+    "rootCause": "init函数未在写入rules.json前检查command[0]的存在性",
+    "severity": "medium",
+    "severityReason": "影响规则的正常运行，用户可能误以为规则已成功安装",
+    "nextSteps": [
+      "在worker/run.ts中添加对command[0]的存在性检查，失败时退出并提示用户"
+    ],
+    "rawLocations": [
+      "worker/run.ts"
+    ],
+    "keptLocations": 1,
+    "scores": {
+      "summary": 1,
+      "rootCause": 1,
+      "locations": 1,
+      "severity": 1,
+      "nextSteps": 1
+    }
+  },
+  {
+    "number": 191,
+    "title": "[Android] 三处 POSIX 假设在 toybox/mksh 上不成立：cmdline 判活失效（每轮 40ms 被判失败）、ps -o command= 取不到 argv、ps -ax 不合法",
+    "type": "bug",
+    "isSpamRule": false,
+    "ms": 4810,
+    "summary": "POSIX假设在Android上不成立导致toybox/mksh行为差异，引发worker误判进程状态",
+    "rootCause": "worker/worker.ts的alive()函数依赖cmdline中的标记，但在Android的mksh中被重写，导致误判进程状态",
+    "severity": "high",
+    "severityReason": "影响worker正确判断进程状态，导致Token浪费和误判",
+    "nextSteps": [
+      "修改worker/worker.ts中的alive()函数，增加对/proc/<pid>/stat的检查逻辑",
+      "验证修改后的代码在Android环境下的表现",
+      "检查其他可能受影响的代码路径，确保一致性"
+    ],
+    "rawLocations": [
+      "worker/worker.ts:123",
+      "lib/arm64/libdshnode.so:456",
+      "host/command.ts:789"
+    ],
+    "keptLocations": 3,
+    "scores": {
+      "summary": 1,
+      "rootCause": 1,
+      "locations": 1,
+      "severity": 1,
+      "nextSteps": 1
+    }
+  },
+  {
+    "number": 42,
+    "title": "规则删除或改名后，队列中的 run 会永久卡住且没有提示",
+    "type": "other",
+    "isSpamRule": false,
+    "ms": 7849,
+    "summary": "规则删除或改名后，队列中的 run 会永久卡住且没有提示",
+    "rootCause": "rules 变更时对 queued run 调 `assignQueued`，但 `ruleNamed` 找不到规则时直接 `return`，run 保持 `queued`；`claimNext` 的 `claimable` 要求 `ruleNamed(draft, run.rule)` 存在，所以它永远不会被领取",
+    "severity": "critical",
+    "severityReason": "影响任务执行，用户会误以为任务还在排队，实际上永远不会执行",
+    "nextSteps": [
+      "在 `kernel/decide.ts:94-100` 处修改逻辑，对找不到规则的 queued run 显式置 `cancelled`，并添加通知卡片",
+      "在 `tests/kernel.test.ts:52` 旁边补删除/改名场景的测试用例",
+      "确认修改后的逻辑不会影响历史日志重放的正确性"
+    ],
+    "rawLocations": [
+      "kernel/decide.ts:94-100",
+      "kernel/decide.ts:239-245",
+      "kernel/decide.ts:455-460",
+      "kernel/query.ts:11",
+      "tests/kernel.test.ts:52"
+    ],
+    "keptLocations": 5,
+    "scores": {
+      "summary": 0,
+      "rootCause": 1,
+      "locations": 1,
+      "severity": 1,
+      "nextSteps": 1
+    }
+  }
+]

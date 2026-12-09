@@ -31,7 +31,16 @@ interface RawIssue {
 }
 
 const ROOT = join(process.cwd(), 'spike');
-const issues: RawIssue[] = JSON.parse(readFileSync(join(ROOT, 'data', 'issues.json'), 'utf8'));
+const allIssues: RawIssue[] = JSON.parse(readFileSync(join(ROOT, 'data', 'issues.json'), 'utf8'));
+
+// 分层小样本（EVAL_ONLY=269,42,191）：
+// 全量 95 条要跑十几分钟，改完提示词先挑已知有问题的样本确认有效，
+// 确认后再全量跑，避免每改一句提示词就付一次全量代价。
+const only = (process.env.EVAL_ONLY ?? '')
+  .split(',')
+  .map((s) => Number(s.trim()))
+  .filter((n) => Number.isFinite(n) && n > 0);
+const issues = only.length ? allIssues.filter((i) => only.includes(i.number)) : allIssues;
 
 const MODEL: ModelConfig = {
   provider: 'ollama',
@@ -46,18 +55,55 @@ const KEY = { owner: 'KKKKhazix', repo: 'agent-autoloop', number: 1 };
 /** 废话模式：对任何 issue 都成立，没有信息量 */
 const GENERIC_PATTERNS = [
   /提交\s*PR/i,
+  /提\s*(一个)?\s*PR/i,
+  /合并\s*(修复)?\s*PR/i,
+  /审查并合并/,
   /进行代码审查/,
   /测试一下/,
-  /确认.*是否正确/,
+  /添加测试用例/,
+  /补充测试/,
   /验证.*是否/,
+  /确认.*是否正确/,
+  /确保.*符合预期/,
   /添加日志/,
   /更新文档/,
-  /补充测试/,
+  /更新.*文档/,
   /检查是否/,
 ];
 
 function isGeneric(step: string): boolean {
+  // 带具体文件路径/行号的步骤不算废话——「验证 worker/agents.ts:92 是否修复」
+  // 虽然句式模板化，但它指向了具体位置，用户照着能做事（ADR-043 修正）。
+  if (/[\w./-]+\.[a-z]{1,6}(?::\d+)?/i.test(step) || /第\s*\d+\s*行|:\d+/.test(step)) return false;
   return GENERIC_PATTERNS.some((re) => re.test(step));
+}
+
+/**
+ * 摘要是否只是标题的复述（ADR-043）。
+ *
+ * 原规则 `summary.includes(title.slice(0,12)) && 长度>40` 太松：
+ * 实测 #42/#269/#275/#233 全是「标题去掉标点」的复述，却都被判成 1 分。
+ * 改为归一化后比较——去掉空白与标点再判断包含关系，并允许标题被截断。
+ */
+function normalize(s: string): string {
+  return s.replace(/[\s，。、：；！？,.:;!?"'`（）()[\]【】—\-…]/g, '').toLowerCase();
+}
+
+function copiesTitle(summary: string, title: string): boolean {
+  const s = normalize(summary);
+  const t = normalize(title);
+  if (!s) return true;
+  if (s === t) return true;
+  // 标题较长时摘要可能只复述前半段
+  const probe = t.slice(0, Math.min(t.length, 16));
+  return probe.length >= 8 && s.includes(probe);
+}
+
+/** 严重度理由是否空泛（换到任何 issue 都成立） */
+const VAGUE_REASON_RE = /^(影响用户体验|影响使用|存在问题|需要修复|影响功能|可能导致问题|影响正常运行)/;
+
+function isVagueReason(reason: string): boolean {
+  return [...reason.trim()].length < 12 || VAGUE_REASON_RE.test(reason.trim());
 }
 
 interface Row {
@@ -77,6 +123,7 @@ interface Row {
     summary: number;
     rootCause: number;
     locations: number;
+    severity: number;
     nextSteps: number;
   };
   failed?: string;
@@ -139,7 +186,7 @@ describe('报告质量全量评测', () => {
           nextSteps: [],
           rawLocations: [],
           keptLocations: 0,
-          scores: { summary: 0, rootCause: 0, locations: 0, nextSteps: 0 },
+          scores: { summary: 0, rootCause: 0, locations: 0, severity: 0, nextSteps: 0 },
           failed: e instanceof Error ? e.message : String(e),
         });
         continue;
@@ -153,16 +200,15 @@ describe('报告质量全量评测', () => {
       );
 
       // ---- 打分 ----
-      // summary：8–60 字为佳，过短或照抄标题得 0
+      // summary：8–60 字为佳；复述标题得 0（ADR-043 收紧）
       const sumLen = [...report.summary].length;
-      const summaryScore =
-        report.summary.includes(issue.title.slice(0, 12)) && sumLen > 40
-          ? 0.3 // 照抄标题
-          : sumLen >= 8 && sumLen <= 60
-            ? 1
-            : sumLen > 60
-              ? 0.6
-              : 0.4;
+      const summaryScore = copiesTitle(report.summary, issue.title)
+        ? 0
+        : sumLen >= 8 && sumLen <= 60
+          ? 1
+          : sumLen > 60
+            ? 0.6
+            : 0.4;
 
       // rootCause：「线索不足」是正确行为，给满分；否则看是否具体
       //
@@ -189,6 +235,9 @@ describe('报告质量全量评测', () => {
       const given = report.locations.length;
       const locationsScore = given === 0 ? 1 : kept.length / given;
 
+      // severity：理由必须具体（ADR-043）。空泛理由 = 没在判断，0 分
+      const severityScore = isVagueReason(report.severityReason) ? 0 : 1;
+
       // nextSteps：废话率。全部废话得 0，一半得 0.5
       const genericCount = report.nextSteps.filter(isGeneric).length;
       const nextStepsScore =
@@ -211,12 +260,15 @@ describe('报告质量全量评测', () => {
           summary: summaryScore,
           rootCause: rootCauseScore,
           locations: locationsScore,
+          severity: severityScore,
           nextSteps: nextStepsScore,
         },
       });
     }
 
-    writeFileSync(join(ROOT, 'report-quality-result.json'), JSON.stringify(rows, null, 2), 'utf8');
+    // 小样本单独落盘，避免覆盖 95 条的全量基线
+    const outName = only.length ? 'report-quality-sample.json' : 'report-quality-result.json';
+    writeFileSync(join(ROOT, outName), JSON.stringify(rows, null, 2), 'utf8');
 
     // ---- 聚合 ----
     const ok = rows.filter((r) => !r.failed);
@@ -230,7 +282,20 @@ describe('报告质量全量评测', () => {
     console.log(`  summary    ${avg((r) => r.scores.summary).toFixed(3)}`);
     console.log(`  rootCause  ${avg((r) => r.scores.rootCause).toFixed(3)}`);
     console.log(`  locations  ${avg((r) => r.scores.locations).toFixed(3)}`);
+    console.log(`  severity   ${avg((r) => r.scores.severity).toFixed(3)}`);
     console.log(`  nextSteps  ${avg((r) => r.scores.nextSteps).toFixed(3)}`);
+
+    // 逐条明细（小样本时最关键：分数会掩盖具体文本）
+    if (only.length) {
+      console.log(`\n【逐条明细】`);
+      for (const r of ok) {
+        console.log(`\n#${r.number} ${r.title.slice(0, 50)}`);
+        console.log(`  summary  [${r.scores.summary}] ${r.summary}`);
+        console.log(`  severity [${r.scores.severity}] ${r.severity} — ${r.severityReason}`);
+        console.log(`  nextSteps [${r.scores.nextSteps}]`);
+        for (const s of r.nextSteps) console.log(`    ${isGeneric(s) ? '❌' : '✅'} ${s}`);
+      }
+    }
 
     // 严重度分布
     const sevDist: Record<string, number> = {};
@@ -261,6 +326,16 @@ describe('报告质量全量评测', () => {
     for (const x of genericRows.slice(0, 8)) {
       console.log(`  #${x.r.number} ${x.r.title.slice(0, 40)}`);
     }
+
+    // 摘要复述标题
+    const copyRows = ok.filter((r) => copiesTitle(r.summary, r.title));
+    console.log(`\n【摘要】复述标题 ${copyRows.length} 条 (${((copyRows.length / ok.length) * 100).toFixed(1)}%)`);
+    for (const r of copyRows.slice(0, 8)) console.log(`  #${r.number} ${r.summary}`);
+
+    // 严重度理由空泛
+    const vagueRows = ok.filter((r) => isVagueReason(r.severityReason));
+    console.log(`\n【严重度】空泛理由 ${vagueRows.length} 条 (${((vagueRows.length / ok.length) * 100).toFixed(1)}%)`);
+    for (const r of vagueRows.slice(0, 8)) console.log(`  #${r.number} [${r.severity}] ${r.severityReason}`);
 
     // 耗时
     const times = ok.map((r) => r.ms).sort((a, b) => a - b);

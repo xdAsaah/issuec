@@ -4,7 +4,7 @@
 // 关键约束：纯本地拼装，不调用模型——数据都已校验过，拼装是确定性的。
 import { describe, expect, it } from 'vitest';
 
-import { buildOneLiner, buildTaskPrompt } from '../../src/shared/taskcard';
+import { buildOneLiner, buildTaskPrompt, isTitleRestatement } from '../../src/shared/taskcard';
 import type { TriageCard } from '../../src/shared/types';
 
 function makeCard(over: Partial<TriageCard> = {}): TriageCard {
@@ -135,5 +135,55 @@ describe('buildOneLiner', () => {
     const s = buildOneLiner(makeCard({ report: null }));
     expect(s).toContain('缺陷');
     expect(s).toContain('UTF-16');
+  });
+
+  // ADR-043：实测 #42 摘要逐字照抄标题，等于把标题说第二遍
+  it('摘要只是复述标题时退化为类型 + 标题', () => {
+    const card = makeCard({
+      issueTitle: '规则删除或改名后，队列中的 run 会永久卡住且没有提示',
+      report: {
+        ...makeCard().report!,
+        summary: '规则删除或改名后，队列中的 run 会永久卡住且没有提示',
+      },
+    });
+    expect(buildOneLiner(card)).toContain('缺陷');
+  });
+
+  it('摘要与标题仅标点不同也算复述', () => {
+    const card = makeCard({
+      issueTitle: '规则删除或改名后，队列中的 run 会永久卡住且没有提示',
+      report: { ...makeCard().report!, summary: '规则删除或改名后 队列中的 run 会永久卡住且没有提示' },
+    });
+    expect(buildOneLiner(card)).toContain('缺陷');
+  });
+});
+
+describe('isTitleRestatement', () => {
+  it('完全相同 → true', () => {
+    expect(isTitleRestatement('队列会永久卡住', '队列会永久卡住')).toBe(true);
+  });
+
+  it('只差标点空格 → true', () => {
+    expect(isTitleRestatement('队列，会 永久卡住。', '队列会永久卡住')).toBe(true);
+  });
+
+  it('换了说法 → false', () => {
+    expect(isTitleRestatement('查找失败的结果被缓存', 'worker 一直报找不到，直到重启')).toBe(false);
+  });
+
+  it('空摘要 → false（交给上层决定不显示）', () => {
+    expect(isTitleRestatement('', '某标题')).toBe(false);
+  });
+});
+
+describe('buildTaskPrompt 摘要去重（ADR-043）', () => {
+  it('摘要复述标题时不输出摘要段', () => {
+    const card = makeCard({
+      issueTitle: '规则删除或改名后队列永久卡住',
+      report: { ...makeCard().report!, summary: '规则删除或改名后队列永久卡住' },
+    });
+    const t = buildTaskPrompt({ card });
+    expect(t).not.toContain('## 摘要');
+    expect(t).toContain('## 问题');
   });
 });

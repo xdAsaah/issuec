@@ -41,6 +41,24 @@ describe('parseLocation', () => {
     expect(r.line).toBeNull();
     expect(r.path).toBe('某个地方');
   });
+
+  // ADR-042：issue 里贴 diff 很常见，模型会把 a/ b/ 前缀当成真路径。
+  // 实测 95 条样本里 3 处这种，用户点开就是 404。
+  it('剥掉 diff 前缀 a/', () => {
+    expect(parseLocation('a/worker/worker.ts:207').path).toBe('worker/worker.ts');
+  });
+
+  it('剥掉 diff 前缀 b/', () => {
+    expect(parseLocation('b/worker/worker.ts:207').path).toBe('worker/worker.ts');
+  });
+
+  it('diff 前缀不带行号也剥掉', () => {
+    expect(parseLocation('a/tests/plugin-trouble.test.ts').path).toBe('tests/plugin-trouble.test.ts');
+  });
+
+  it('只有一层目录的 a/foo.ts 不剥（可能真是这个路径）', () => {
+    expect(parseLocation('a/foo.ts').path).toBe('a/foo.ts');
+  });
 });
 
 describe('extractLocationsFromText', () => {
@@ -71,7 +89,7 @@ describe('isInIssueText（闸①：防编造）', () => {
     expect(isInIssueText(parseLocation('worker/agents.ts:999'), issueText)).toBe(false);
   });
 
-  it('路径存在且行号数字在原文别处出现 → 通过', () => {
+  it('路径存在且行号紧邻路径 → 通过', () => {
     // 模型把 "worker/agents.ts" 和行号分开写的情况
     const text = '文件 worker/agents.ts 的第 92 行有问题';
     expect(isInIssueText(parseLocation('worker/agents.ts:92'), text)).toBe(true);
@@ -79,6 +97,59 @@ describe('isInIssueText（闸①：防编造）', () => {
 
   it('无行号但路径存在 → 通过', () => {
     expect(isInIssueText(parseLocation('worker/agents.ts'), issueText)).toBe(true);
+  });
+
+  // ADR-042 回归：实测 23.2% 的「通过」是行号碰巧匹配
+  it('行号在原文别处出现、但离路径很远 → 拒绝', () => {
+    // 实测 #384：原文是 at(12) + 1，和 kernel/due.ts 的行号毫无关系
+    const filler = '这里隔了很长一段无关内容，讲的是别的模块和别的实现细节，需要重复足够的填充文字让距离远超窗口。';
+    const text = `kernel/due.ts 的逻辑需要看。\n${filler.repeat(4)}\n最后提到 read the state view at(12) + 1。`;
+    expect(isInIssueText(parseLocation('kernel/due.ts:12'), text)).toBe(false);
+  });
+
+  it('实测 #375 回归：冒号前缀的行号列表是真位置 → 通过', () => {
+    // 原文：`worker/worker.ts`: - `:339`, `:443`, `:454` — ...
+    const text =
+      '截断发生在五处 `worker/worker.ts`：\n' +
+      '- `:339`、`:443`、`:454` — String((error as Error).message)\n' +
+      '- `:411` — String(failure).slice(0, 500)';
+    // 冒号前缀表示「这是该文件的行号」，窗口内都算真位置
+    expect(isInIssueText(parseLocation('worker/worker.ts:339'), text)).toBe(true);
+    expect(isInIssueText(parseLocation('worker/worker.ts:411'), text)).toBe(true);
+  });
+
+  it('行号超出窗口的极端情况 → 降级为只给路径（可接受的取舍）', () => {
+    // 路径与行号相隔极远时无法确认归属，宁可降级也不误标行号
+    const text =
+      'worker/worker.ts 有问题。\n' + '（填充）'.repeat(60) + '\n另外某处写了 :411';
+    expect(isInIssueText(parseLocation('worker/worker.ts:411'), text)).toBe(false);
+  });
+
+  it('实测 #386 回归：diff hunk 头里的数字不是行号 → 拒绝', () => {
+    // 原文：@@ -23,7 +42,7 @@ export default {
+    const text =
+      'plugins/codex/agent.ts 需要改。\n' +
+      '```diff\n@@ -23,7 +42,7 @@ export default {\n```\n' +
+      '（填充文字，描述别的内容）'.repeat(4);
+    expect(isInIssueText(parseLocation('plugins/codex/agent.ts:42'), text)).toBe(false);
+  });
+
+  it('GitHub URL 的 #L 形式 → 通过', () => {
+    const text = '见 kernel/decide.ts#L397-L426 的实现';
+    expect(isInIssueText(parseLocation('kernel/decide.ts:397'), text)).toBe(true);
+  });
+
+  it('中文「第 N 行」→ 通过', () => {
+    const text = 'worker/agents.ts 的第 92 行有问题';
+    expect(isInIssueText(parseLocation('worker/agents.ts:92'), text)).toBe(true);
+  });
+
+  it('同一路径多次出现时，任一处附近有行号即通过', () => {
+    const text =
+      'worker/agents.ts 很长。' +
+      '（填充文字，描述别的模块的实现细节和背景信息，'.repeat(4) +
+      '）另外 worker/agents.ts:92 这里就是问题所在。';
+    expect(isInIssueText(parseLocation('worker/agents.ts:92'), text)).toBe(true);
   });
 });
 
