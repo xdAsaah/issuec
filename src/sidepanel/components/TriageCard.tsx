@@ -3,7 +3,7 @@
 // 展示原则：无证据的动作不展示（与 sanitizeTriageCard 形成双重保障）；
 // 低置信建议降级为「仅供参考」，弱化视觉权重。
 import { HIGH_CONFIDENCE, LOW_CONFIDENCE } from '@shared/constants';
-import { buildTaskPrompt, isTaskCardUseful, isTitleRestatement } from '@shared/taskcard';
+import { buildTaskPrompt, isTaskCardUseful, isTitleRestatement, usableSeverityReason } from '@shared/taskcard';
 import type { TriageCard } from '@shared/types';
 import { useState } from 'react';
 
@@ -40,6 +40,19 @@ const SEVERITY_CLASS: Record<'critical' | 'high' | 'medium' | 'low', string> = {
   high: 'badge-severity-high',
   medium: 'badge-severity-medium',
   low: 'badge-severity-low',
+};
+
+/**
+ * 严重度理由空泛时的降级说明（ADR-051）。
+ *
+ * 与 content/signals.ts 的 SEVERITY_FALLBACK 保持一致——两处都面向用户，
+ * 措辞不一致会让人以为列表页和详情页在说两件事。
+ */
+const SEVERITY_FALLBACK: Record<'critical' | 'high' | 'medium' | 'low', string> = {
+  critical: '数据丢失 / 安全 / 崩溃级别，建议优先处理',
+  high: '核心功能受影响，建议尽快处理',
+  medium: '局部功能异常，有绕过办法',
+  low: '体验或文档层面，不急',
 };
 
 /**
@@ -92,9 +105,13 @@ function ReportView({
           <div className="report-body">{report.rootCause}</div>
         </div>
 
+        {/* 空泛理由降级为按档位的默认说明（ADR-051）：提示词连改两轮仍复现
+            「影响用户体验」，改在展示层确定性兜底。不直接隐藏是因为部分理由
+            虽套话但含「不严重」这个判断，直接抹掉会丢信息。 */}
         <div style={{ marginTop: 6 }}>
           <div className="muted" style={{ fontSize: 12 }}>
-            严重度依据：{report.severityReason}
+            严重度依据：
+            {usableSeverityReason(report.severityReason) ?? SEVERITY_FALLBACK[report.severity]}
           </div>
         </div>
       </div>
@@ -339,9 +356,12 @@ export default function TriageCardView({
             {card.verdict.oneLiner}
           </div>
         )}
-        {card.verdict?.severityReason && (
+        {/* 空泛理由降级为默认说明（ADR-051） */}
+        {card.verdict && (
           <div className="muted" style={{ fontSize: 12, marginTop: 4 }}>
-            严重度依据：{card.verdict.severityReason}
+            严重度依据：
+            {usableSeverityReason(card.verdict.severityReason) ??
+              SEVERITY_FALLBACK[card.verdict.severity]}
           </div>
         )}
         {card.isSpam && (

@@ -9,6 +9,7 @@ import {
   buildTaskPrompt,
   isTaskCardUseful,
   isTitleRestatement,
+  isVagueReason,
 } from '../../src/shared/taskcard';
 import type { TriageCard } from '../../src/shared/types';
 
@@ -243,6 +244,67 @@ describe('buildTaskPrompt 不产生悬空引用（ADR-045）', () => {
   it('有位置和要求时保留原有措辞', () => {
     const t = buildTaskPrompt({ card: makeCard() });
     expect(t).toContain('上述位置');
+  });
+});
+
+describe('isVagueReason（ADR-051）', () => {
+  // 这组用例全部来自实测输出。提示词连改两轮（ADR-044 禁开头、ADR-050 禁句中）
+  // 仍无法让 7B 模型稳定给出具体理由，因此改为展示层确定性过滤。
+  it('实测 #10 回归：「影响用户体验」塞在句子中间也算空泛', () => {
+    expect(isVagueReason('缺少保存提示，影响用户体验但无明确损坏')).toBe(true);
+  });
+
+  it('实测 #5 回归：「影响核心功能」这类评价性结论算空泛', () => {
+    expect(isVagueReason('当前没有明确影响核心功能或用户体验，只是优化建议')).toBe(true);
+  });
+
+  it('实测 #7 回归：「影响核心功能」算空泛', () => {
+    expect(isVagueReason('环境变量名错误，但不影响核心功能')).toBe(true);
+  });
+
+  it('实测 #275 回归：「仅涉及具体场景」算空泛', () => {
+    expect(isVagueReason('仅涉及具体场景优化，不影响核心功能')).toBe(true);
+  });
+
+  it('空字符串算空泛', () => {
+    expect(isVagueReason('')).toBe(true);
+    expect(isVagueReason('   ')).toBe(true);
+  });
+
+  // 实测 #3 回归：含具体路径/函数时，即使带「需要变通办法」也不算空泛。
+  // 黑名单不能凌驾于具体线索之上。
+  it('含具体线索时不受黑名单短语影响', () => {
+    expect(
+      isVagueReason(
+        'tail() 在 worker/agents.ts 和 worker/worker.ts 两处截断，导致预取模式下部分行分析失败，需要变通办法'
+      )
+    ).toBe(false);
+  });
+
+  it('有函数调用即可豁免黑名单', () => {
+    expect(isVagueReason('findProgram() 找不到时影响用户体验')).toBe(false);
+  });
+
+  // 以下是「不能误杀」的用例。首版加了「不含英文/数字就判空泛」的第二级，
+  // 回放 95 条时误杀 47 条，这条是典型代表。
+  it('实测 #372 回归：全中文但信息量高 → 不空泛', () => {
+    expect(
+      isVagueReason('影响所有使用该模板的插件，导致发送方最后字符被截断为替换字符；无绕过办法')
+    ).toBe(false);
+  });
+
+  it('实测 #208 回归：具体到后果与恢复方式 → 不空泛', () => {
+    expect(
+      isVagueReason('更新失败会直接导致中台离线，影响所有依赖该服务的后台规则，且用户需要手工恢复服务')
+    ).toBe(false);
+  });
+
+  it('实测 #8 回归：含具体对象 → 不空泛', () => {
+    expect(isVagueReason('token 和 API key 明文存储，同一机器上的其他程序可读')).toBe(false);
+  });
+
+  it('短且无空泛短语 → 不空泛（可能是诚实的「不重要」）', () => {
+    expect(isVagueReason('纯建议类')).toBe(false);
   });
 });
 

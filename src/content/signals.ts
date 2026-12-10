@@ -4,7 +4,7 @@
 // - 只做轻量标记，不改变列表原有布局（徽标 absolute 展开，避免撑开行高）；
 // - 点击徽标只展开理由，不跳转；
 // - 样式一次性注入，全部类名带 issuec- 前缀，避免污染 GitHub 页面。
-import { buildTaskPrompt, isTitleRestatement } from '@shared/taskcard';
+import { buildTaskPrompt, isTitleRestatement, usableSeverityReason } from '@shared/taskcard';
 import type { TriageCard } from '@shared/types';
 
 const STYLE_ID = 'issuec-signal-style';
@@ -27,6 +27,20 @@ const SEVERITY_TEXT: Record<string, string> = {
   high: '高',
   medium: '中',
   low: '低',
+};
+
+/**
+ * 严重度理由空泛时的降级说明（ADR-051）。
+ *
+ * 直接隐藏会丢信息——实测 9 条空泛理由里 4 条含「不影响核心功能」，
+ * 虽然措辞套话，但确实传达了「不严重」。给一句按档位的默认说明，
+ * 比一片空白或一句废话都更有用。
+ */
+const SEVERITY_FALLBACK: Record<string, string> = {
+  critical: '数据丢失 / 安全 / 崩溃级别，建议优先处理',
+  high: '核心功能受影响，建议尽快处理',
+  medium: '局部功能异常，有绕过办法',
+  low: '体验或文档层面，不急',
 };
 
 /** 严重度色，扫积压时靠颜色排序优先处理哪条 */
@@ -277,14 +291,17 @@ function buildDetail(doc: Document, card: TriageCard, onDismiss: () => void): HT
   // 而不是只看到类型和缺失项——那不足以做决定。
   // ADR-034：轻量卡片（列表页）没有 report，但有 verdict，同样能给出摘要与严重度。
   if (card.verdict) {
-    line(
-      `严重度 ${SEVERITY_TEXT[card.verdict.severity] ?? card.verdict.severity}：${card.verdict.severityReason}`
-    );
+    // 空泛理由降级为按档位的默认说明（ADR-051）
+    const r = usableSeverityReason(card.verdict.severityReason);
+    const reason = r ? `：${r}` : `：${SEVERITY_FALLBACK[card.verdict.severity] ?? ''}`;
+    line(`严重度 ${SEVERITY_TEXT[card.verdict.severity] ?? card.verdict.severity}${reason}`);
     if (card.verdict.oneLiner) line(`摘要：${card.verdict.oneLiner}`);
   }
   if (card.report) {
     if (!card.verdict) {
-      line(`严重度 ${SEVERITY_TEXT[card.report.severity] ?? card.report.severity}：${card.report.severityReason}`);
+      const r = usableSeverityReason(card.report.severityReason);
+      const reason = r ? `：${r}` : `：${SEVERITY_FALLBACK[card.report.severity] ?? ''}`;
+      line(`严重度 ${SEVERITY_TEXT[card.report.severity] ?? card.report.severity}${reason}`);
     }
     if (!card.verdict?.oneLiner) line(`摘要：${card.report.summary}`);
     line(`根因：${card.report.rootCause}`);
@@ -409,7 +426,11 @@ export function renderSignal(
   // 此前只有类型，看不出轻重。颜色 + 文字双编码，色盲用户也能分辨。
   // 优先用 verdict（列表页轻量分诊就有），老缓存回落到 report。
   const severity = card.verdict?.severity ?? card.report?.severity ?? null;
-  const severityReason = card.verdict?.severityReason ?? card.report?.severityReason ?? '';
+  const rawReason = card.verdict?.severityReason ?? card.report?.severityReason ?? '';
+  // 空泛理由降级为按档位的默认说明（ADR-051）：实测 #10 输出「影响用户体验但无明确损坏」，
+  // 提示词连改两轮仍复现，改在展示层确定性兜底。
+  const severityReason =
+    usableSeverityReason(rawReason) ?? (severity ? SEVERITY_FALLBACK[severity] ?? '' : '');
   if (severity) {
     const sev = doc.createElement('span');
     sev.className = 'issuec-chip';

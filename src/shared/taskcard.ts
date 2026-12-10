@@ -252,3 +252,68 @@ export function buildOneLiner(card: TriageCard): string {
   }
   return `${TYPE_TEXT[card.type.value] ?? card.type.value}：${card.issueTitle}`;
 }
+
+/**
+ * 严重度理由是否空泛到没有展示价值（ADR-051）。
+ *
+ * 为什么要在展示层兜底：提示词已经连续两轮要求「必须说具体影响面」，
+ * 并明确禁止「影响用户体验」出现在句首或句中，但实测仍复现：
+ *   #10「缺少保存提示，影响用户体验但无明确损坏」
+ * 这说明**小模型对否定式指令的遵守有上限**。与其继续加提示词（可能引入新问题），
+ * 不如在展示层做确定性过滤——废话不该占用用户的注意力。
+ *
+ * ⚠️ 只认已知空泛短语，不做「是否含具体信息」的通用判断。
+ *
+ * 首版曾加过第二级：不含路径/行号/英文标识符/数字就判空泛。
+ * 回放 95 条历史数据发现它**误杀 47/94**，例如：
+ *   「影响所有使用该模板的插件，导致发送方最后字符被截断为替换字符；无绕过办法」
+ * 这句一个英文词、一个数字都没有，但信息量很高。
+ * 中文的具体描述经常不含英文和数字，用「有无具体物」做判据在中文上根本行不通。
+ *
+ * 所以退回到黑名单：**宁可漏掉几句废话，也不能把有效信息过滤掉**。
+ */
+export function isVagueReason(reason: string): boolean {
+  const t = reason.trim();
+  if (!t) return true;
+
+  // 先看有没有「具体线索」：文件路径、行号、函数调用、英文标识符。
+  // 有的话即使含黑名单短语也不算空泛——实测 #3
+  // 「tail() 在 worker/agents.ts 和 worker/worker.ts 两处截断…需要变通办法」
+  // 整句信息量很高，只因尾部带了「需要变通办法」就被误杀。
+  //
+  // 注意：这里只认**强信号**（路径/行号/函数调用/驼峰标识符），
+  // 不认「随便一个英文词」——首版用英文词做判据时误杀了 47/94，
+  // 因为中文 issue 里 token、API 这类词太常见。
+  const hasConcrete =
+    /[\w.-]+\/[\w.-]+\.\w{1,6}/.test(t) || // worker/agents.ts
+    /[:#]\d+/.test(t) || // :42 / #L42
+    /\w+\(\)/.test(t) || // tail()
+    /\b[a-z]+[A-Z]\w*\b/.test(t); // findProgram
+  if (hasConcrete) return false;
+
+  // 已知空泛短语。共同特征：换到任何一条 issue 上都成立。
+  const vaguePhrases = [
+    '影响用户体验',
+    '影响使用',
+    '影响核心功能',
+    '需要变通办法',
+    '存在缺陷',
+    '功能不正常',
+    '无明确损坏',
+    '可能导致问题',
+    '影响功能正常',
+    '仅涉及具体场景',
+  ];
+  return vaguePhrases.some((p) => t.includes(p));
+}
+
+/**
+ * 给展示层用的严重度理由：空泛时返回 null，由调用方决定如何降级。
+ *
+ * 为什么不直接「不显示」：实测 9 条空泛理由里有 4 条含「不影响核心功能」，
+ * 它们虽然措辞套话，但确实传达了「不严重」这个判断——直接隐藏会丢信息。
+ * 返回 null 让调用方可以降级成「按严重度档位给的默认说明」，而不是一片空白。
+ */
+export function usableSeverityReason(reason: string): string | null {
+  return isVagueReason(reason) ? null : reason;
+}
