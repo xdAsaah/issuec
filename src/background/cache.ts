@@ -56,6 +56,20 @@ export async function getCachedCard(
     return null;
   }
 
+  // 降级卡片不算有效命中（ADR-057）。
+  //
+  // 背景：模型调用失败时 judgeSafely / buildReportSafely 会静默降级，
+  // 产出的卡片 verdict 为 null。它仍被当作 full 卡片写进缓存，
+  // 之后每次读取都命中——用户看到「已分析 N 条」但每行都没有严重度，
+  // 点「继续分析」也命中同一份坏缓存，永远修不好。
+  //
+  // 判据：full + 非垃圾 + verdict 为空 → 视为未命中，下次重新分析。
+  // 垃圾卡片豁免：它本就不评严重度，verdict 为 null 是正确结果。
+  if (record.card.detailLevel === 'full' && !record.card.isSpam && !record.card.verdict) {
+    await removeStored(storageKey);
+    return null;
+  }
+
   await touch(storageKey, now);
   return record.card;
 }

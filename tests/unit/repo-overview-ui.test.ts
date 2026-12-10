@@ -123,4 +123,71 @@ describe('仓库概览 tab 的渲染路径（ADR-055）', () => {
 
     await act(async () => root.unmount());
   });
+
+  it('已分析但 verdict 为空的卡片显示「判定不完整」，而不是「未分析」', async () => {
+    // ADR-057：模型降级会产生 verdict=null 的卡片。旧版 UI 一律显示「未分析」，
+    // 用户看到「已分析 10 条」却每行「未分析」，完全无法判断到底跑没跑。
+    const { default: App } = await import('../../src/sidepanel/App');
+    const { useStore } = await import('../../src/sidepanel/store');
+    const container = document.getElementById('root')!;
+    const root = createRoot(container);
+
+    await act(async () => {
+      root.render(createElement(App));
+    });
+    await flush();
+
+    // 先切到 tab（会触发自动加载），等它稳定后再注入降级状态，
+    // 否则注入的会被 loadRepoIssues 的结果覆盖。
+    const tabBtn = [...container.querySelectorAll('button')].find((b) =>
+      (b.textContent ?? '').includes('仓库概览')
+    );
+    await act(async () => {
+      tabBtn!.dispatchEvent(new MouseEvent('click', { bubbles: true }));
+    });
+    await flush();
+
+    await act(async () => {
+      useStore.setState({
+        repoScope: { owner: 'o', repo: 'r' },
+        repoIssues: [{ number: 42, title: '降级样本', updatedAt: '' }],
+        repoCards: {
+          42: {
+            key: { owner: 'o', repo: 'r', number: 42 },
+            issueTitle: '降级样本',
+            type: { value: 'bug', confidence: 0.5, rationale: '' },
+            quality: { gaps: [] },
+            duplicates: [],
+            owners: [],
+            actions: [],
+            evidence: [],
+            isSpam: false,
+            spamReason: '',
+            report: null,
+            verdict: null,
+            issueState: 'open',
+            inProgress: false,
+            inProgressReason: '',
+            detailLevel: 'light',
+            model: { provider: 'ollama', name: 'm' },
+            generatedAt: 1,
+            promptVersion: 'v1',
+          },
+        },
+      } as never);
+    });
+    await flush();
+
+    // 点「仓库概览」tab
+    const body = container.textContent ?? '';
+    expect(body).toContain('降级样本');
+    expect(body).toContain('判定不完整');
+    // 该行不应再被标记为「未分析」
+    const row = [...container.querySelectorAll('.repo-row')].find((el) =>
+      (el.textContent ?? '').includes('降级样本')
+    );
+    expect(row?.textContent ?? '').not.toContain('未分析');
+
+    await act(async () => root.unmount());
+  });
 });

@@ -2,7 +2,8 @@
 import { useState } from 'react';
 
 import { originPatternFromUrl } from '@shared/permissions';
-import type { AuthStatus, ModelConfig, Settings, SignalMode } from '@shared/types';
+import { PROVIDER_PRESETS, getProviderPreset } from '@shared/providers';
+import type { AuthStatus, ModelProvider, Settings, SignalMode } from '@shared/types';
 import { ensureEndpointPermission } from './permissions';
 
 interface Props {
@@ -12,23 +13,38 @@ interface Props {
   onLogin: (token: string) => Promise<void>;
 }
 
-const PROVIDER_DEFAULT_BASE: Record<ModelConfig['provider'], string> = {
-  ollama: 'http://localhost:11434/v1',
-  'openai-compatible': 'https://api.openai.com/v1',
-};
-
 export default function SettingsView({ settings, auth, onSave, onLogin }: Props) {
   const [token, setToken] = useState('');
-  const [provider, setProvider] = useState<ModelConfig['provider']>(
-    settings.model?.provider ?? 'ollama'
-  );
+  const [provider, setProvider] = useState<ModelProvider>(settings.model?.provider ?? 'deepseek');
   const [baseUrl, setBaseUrl] = useState(
-    settings.model?.baseUrl ?? PROVIDER_DEFAULT_BASE[settings.model?.provider ?? 'ollama']
+    settings.model?.baseUrl ?? getProviderPreset(settings.model?.provider ?? 'deepseek').baseUrl
   );
-  const [modelName, setModelName] = useState(settings.model?.model ?? '');
-  const [apiKey, setApiKey] = useState(settings.model?.apiKey ?? '');
+  const [modelName, setModelName] = useState(
+    settings.model?.model ?? getProviderPreset(settings.model?.provider ?? 'deepseek').defaultModel
+  );
+  // API Key 按服务商分别暂存：切换服务商再切回来不用重填，也不会把 A 家的 key 带到 B 家
+  const [apiKeys, setApiKeys] = useState<Partial<Record<ModelProvider, string>>>(
+    settings.model?.apiKey ? { [settings.model.provider]: settings.model.apiKey } : {}
+  );
   const [busy, setBusy] = useState(false);
   const [msg, setMsg] = useState<string | null>(null);
+
+  const preset = getProviderPreset(provider);
+  const apiKey = apiKeys[provider] ?? '';
+  const setApiKey = (v: string) => setApiKeys((prev) => ({ ...prev, [provider]: v }));
+  // 当前服务商已保存过 Key：此时允许 Key 输入框留空（表示沿用），按钮也不因此禁用
+  const savedKey =
+    settings.model?.provider === provider ? settings.model.apiKey : undefined;
+  const hasKey = Boolean(apiKey.trim() || savedKey);
+
+  /** 切换服务商：端点与模型名一并换成该服务商的预设，用户只需补 API Key */
+  const changeProvider = (p: ModelProvider) => {
+    const next = getProviderPreset(p);
+    setProvider(p);
+    setBaseUrl(next.baseUrl);
+    setModelName(next.defaultModel);
+    setMsg(null);
+  };
 
   const saveModel = async () => {
     setBusy(true);
@@ -47,18 +63,23 @@ export default function SettingsView({ settings, auth, onSave, onLogin }: Props)
     }
 
     try {
+      // 同一服务商且 Key 留空 = 沿用已保存的 Key（占位符承诺了「留空则不修改」）
+      const key = apiKey.trim() || savedKey;
       await onSave({
         ...settings,
         model: {
           provider,
           baseUrl,
           model: modelName.trim(),
-          ...(apiKey.trim() ? { apiKey: apiKey.trim() } : {}),
+          ...(key ? { apiKey: key } : {}),
           temperature: 0.2,
           maxTokens: 2000,
         },
       });
       setMsg('已保存');
+      // 保存成功后清空输入框里的明文 Key：placeholder 会提示「已保存，留空则不修改」，
+      // 既避免明文长期停留在组件 state 里，也不影响下次只改模型名的场景
+      setApiKeys((prev) => ({ ...prev, [provider]: '' }));
     } catch (e) {
       setMsg(e instanceof Error ? e.message : '保存失败');
     } finally {
@@ -186,48 +207,63 @@ export default function SettingsView({ settings, auth, onSave, onLogin }: Props)
         <h2 className="title">模型</h2>
         <div className="field">
           <label className="label" htmlFor="provider">
-            服务类型
+            服务商
           </label>
           <select
             id="provider"
             value={provider}
-            onChange={(e) => {
-              const p = e.target.value as ModelConfig['provider'];
-              setProvider(p);
-              setBaseUrl(PROVIDER_DEFAULT_BASE[p]);
-            }}
+            onChange={(e) => changeProvider(e.target.value as ModelProvider)}
           >
-            <option value="ollama">Ollama（本地）</option>
-            <option value="openai-compatible">OpenAI 兼容 API</option>
+            {PROVIDER_PRESETS.map((p) => (
+              <option key={p.id} value={p.id}>
+                {p.label}
+              </option>
+            ))}
           </select>
+          {preset.note && (
+            <div className="muted" style={{ fontSize: 11 }}>
+              {preset.note}
+            </div>
+          )}
         </div>
 
-        <div className="field">
-          <label className="label" htmlFor="baseUrl">
-            端点地址
-          </label>
-          <input id="baseUrl" type="text" value={baseUrl} onChange={(e) => setBaseUrl(e.target.value)} />
-          <div className="muted" style={{ fontSize: 11 }}>
-            {originPatternFromUrl(baseUrl)
-              ? `保存时会申请访问 ${originPatternFromUrl(baseUrl)} 的权限`
-              : '请输入完整的 http(s) 地址'}
+        {preset.models.length > 0 ? (
+          <div className="field">
+            <label className="label" htmlFor="modelName">
+              模型
+            </label>
+            <select
+              id="modelName"
+              value={preset.models.includes(modelName) ? modelName : ''}
+              onChange={(e) => setModelName(e.target.value)}
+            >
+              {preset.models.map((m) => (
+                <option key={m} value={m}>
+                  {m}
+                </option>
+              ))}
+              {/* 用户填了预设之外的名字时，保留这一项，避免下拉一渲染就把值清掉 */}
+              {!preset.models.includes(modelName) && modelName && (
+                <option value={modelName}>{modelName}</option>
+              )}
+            </select>
           </div>
-        </div>
+        ) : (
+          <div className="field">
+            <label className="label" htmlFor="modelName">
+              模型名（需自行填写）
+            </label>
+            <input
+              id="modelName"
+              type="text"
+              value={modelName}
+              placeholder="如 gpt-4o-mini"
+              onChange={(e) => setModelName(e.target.value)}
+            />
+          </div>
+        )}
 
-        <div className="field">
-          <label className="label" htmlFor="modelName">
-            模型名（不预置，需自行填写）
-          </label>
-          <input
-            id="modelName"
-            type="text"
-            value={modelName}
-            placeholder={provider === 'ollama' ? '如 qwen2.5:7b' : '如 gpt-4o-mini'}
-            onChange={(e) => setModelName(e.target.value)}
-          />
-        </div>
-
-        {provider === 'openai-compatible' && (
+        {preset.requiresApiKey && (
           <div className="field">
             <label className="label" htmlFor="apiKey">
               API Key（仅存本地）
@@ -236,12 +272,64 @@ export default function SettingsView({ settings, auth, onSave, onLogin }: Props)
               id="apiKey"
               type="password"
               value={apiKey}
+              placeholder={savedKey ? '已保存，留空则不修改' : '粘贴你的 API Key'}
               onChange={(e) => setApiKey(e.target.value)}
+            />
+            {preset.consoleUrl && (
+              <div className="muted" style={{ fontSize: 11 }}>
+                还没有 Key？
+                <a href={preset.consoleUrl} target="_blank" rel="noreferrer">
+                  去 {preset.label} 申请 →
+                </a>
+              </div>
+            )}
+          </div>
+        )}
+
+        {preset.kind === 'custom' && (
+          <div className="field">
+            <label className="label" htmlFor="baseUrl">
+              端点地址
+            </label>
+            <input
+              id="baseUrl"
+              type="text"
+              value={baseUrl}
+              placeholder="https://your-endpoint/v1"
+              onChange={(e) => setBaseUrl(e.target.value)}
             />
           </div>
         )}
 
-        <button className="primary" onClick={saveModel} disabled={busy || !modelName.trim()}>
+        {preset.kind !== 'custom' && (
+          <details className="collapsed-section">
+            <summary className="label" style={{ cursor: 'pointer' }}>
+              高级（自定义端点地址）
+            </summary>
+            <div className="field" style={{ marginTop: 8 }}>
+              <label className="label" htmlFor="baseUrl">
+                端点地址
+              </label>
+              <input
+                id="baseUrl"
+                type="text"
+                value={baseUrl}
+                onChange={(e) => setBaseUrl(e.target.value)}
+              />
+              <div className="muted" style={{ fontSize: 11 }}>
+                {originPatternFromUrl(baseUrl)
+                  ? `保存时会申请访问 ${originPatternFromUrl(baseUrl)} 的权限`
+                  : '请输入完整的 http(s) 地址'}
+              </div>
+            </div>
+          </details>
+        )}
+
+        <button
+          className="primary"
+          onClick={saveModel}
+          disabled={busy || !modelName.trim() || (preset.requiresApiKey && !hasKey)}
+        >
           保存
         </button>
       </div>

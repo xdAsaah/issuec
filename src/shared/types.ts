@@ -223,7 +223,24 @@ export type Quality = z.infer<typeof QualitySchema>;
 
 // ---------- 模型信息 ----------
 
-export const ModelProviderSchema = z.enum(['ollama', 'openai-compatible']);
+/**
+ * 服务商标识（ADR-058）。
+ *
+ * 除 ollama 与 openai-compatible 外，其余都是「有预设端点与模型名」的云端服务商，
+ * 只是为了让设置页能一键填好配置——协议仍是同一套 OpenAI Chat Completions（ADR-006），
+ * 客户端不因 provider 不同走任何分支。
+ *
+ * 旧值 ollama / openai-compatible 必须保留：旧缓存与旧设置里存的仍是它们。
+ */
+export const ModelProviderSchema = z.enum([
+  'deepseek',
+  'openai',
+  'moonshot',
+  'zhipu',
+  'qwen',
+  'ollama',
+  'openai-compatible',
+]);
 export type ModelProvider = z.infer<typeof ModelProviderSchema>;
 
 export const ModelConfigSchema = z.object({

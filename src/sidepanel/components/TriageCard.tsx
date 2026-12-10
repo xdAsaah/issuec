@@ -3,6 +3,7 @@
 // 展示原则：无证据的动作不展示（与 sanitizeTriageCard 形成双重保障）；
 // 低置信建议降级为「仅供参考」，弱化视觉权重。
 import { HIGH_CONFIDENCE, LOW_CONFIDENCE } from '@shared/constants';
+import { isLocalProvider } from '@shared/providers';
 import { buildTaskPrompt, isTaskCardUseful, isTitleRestatement, usableSeverityReason } from '@shared/taskcard';
 import type { TriageCard } from '@shared/types';
 import { useState } from 'react';
@@ -534,7 +535,7 @@ export default function TriageCardView({
           (elapsedMs < 500 ? ' · 缓存结果' : ` · ${(elapsedMs / 1000).toFixed(1)}s`)}
       </div>
       <div className="privacy-note">
-        {card.model.provider === 'ollama'
+        {isLocalProvider(card.model.provider)
           ? '本地模型运行，issue 内容不会离开本机'
           : '通过你配置的 API 端点调用，不经过任何第三方服务器'}
       </div>

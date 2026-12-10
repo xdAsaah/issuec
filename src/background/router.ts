@@ -120,10 +120,16 @@ async function handleTriage(req: Extract<Request, { type: 'TRIAGE_ISSUE' }>): Pr
 
   const model = settings.model;
 
-  // 列表页也要能看到已有结果：命中的轻量或完整卡片都可直接展示（ADR-034）
+  // 列表页 / 概览页要的是轻量结果（ADR-034 / ADR-057）。
+  // 两者都只命中同类型卡片：轻量请求不该被完整卡片挡住（那会多花几秒），
+  // 完整请求也不该拿轻量卡片充数（详情页需要报告）。
+  const wantLight = req.light === true;
   if (!req.force) {
     const cached = await getCachedCard(req.key, model);
-    if (cached && cached.detailLevel === 'full') return { type: 'TRIAGE_RESULT', card: cached };
+    if (cached) {
+      const usable = wantLight ? cached.detailLevel === 'light' : cached.detailLevel === 'full';
+      if (usable) return { type: 'TRIAGE_RESULT', card: cached };
+    }
   }
 
   return dedupeTriage(
@@ -134,6 +140,9 @@ async function handleTriage(req: Extract<Request, { type: 'TRIAGE_ISSUE' }>): Pr
         const card = await triageIssue(req.key, {
           token: auth.token,
           model,
+          // 概览页只跑轻量分诊（ADR-057）：只要类型/严重度/一句话，
+          // 不生成报告、不取码。既快，schema 失败率也低得多。
+          ...(wantLight ? { light: true } : {}),
           onStage: (stage) => {
             broadcast({ type: 'TRIAGE_PROGRESS', stage });
             // 阶段落盘，SW 被杀后 UI 仍能看到进度停在哪一步
@@ -148,7 +157,7 @@ async function handleTriage(req: Extract<Request, { type: 'TRIAGE_ISSUE' }>): Pr
         throw e;
       }
     },
-    'full'
+    wantLight ? 'light' : 'full'
   ).then(
     (card): Response => ({ type: 'TRIAGE_RESULT', card }),
     (e: unknown): Response => ({ type: 'ERROR', error: toErrorPayload(e, req.key) })

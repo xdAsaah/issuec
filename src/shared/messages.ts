@@ -36,6 +36,14 @@ export const RequestSchema = z.discriminatedUnion('type', [
     key: IssueKeySchema,
     /** true 时跳过缓存强制重算 */
     force: z.boolean().optional(),
+    /**
+     * 只跑轻量分诊（ADR-057）。
+     *
+     * 仓库概览一次要跑几十上百条，只需要「类型 + 严重度 + 一句话」。
+     * 完整分诊还要生成报告并取码，单条 1.5–4.6s 且 schema 失败率更高——
+     * 一旦失败降级，verdict 就是 null，用户看到「已分析」却没有任何结论。
+     */
+    light: z.boolean().optional(),
   }),
   z.object({
     type: z.literal('LIST_SIGNALS'),

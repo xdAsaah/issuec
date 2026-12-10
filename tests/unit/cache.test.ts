@@ -111,6 +111,39 @@ describe('缓存命中与失效', () => {
     const other: IssueKey = { owner: 'o', repo: 'r', number: 2 };
     expect(await getCachedCard(other, MODEL)).toBeNull();
   });
+
+  // ADR-057：模型判定失败被静默降级时，卡片 verdict 为 null。
+  // 这种卡片若被当成有效缓存命中，用户会永远看不到严重度，
+  // 且「继续分析」也命中同一份坏缓存——实测 10 条全部如此。
+  it('完整卡片但没有 verdict 时不算有效命中', async () => {
+    await setCachedCard(
+      KEY,
+      MODEL,
+      card({ detailLevel: 'full', verdict: null, isSpam: false })
+    );
+    expect(await getCachedCard(KEY, MODEL)).toBeNull();
+  });
+
+  it('垃圾卡片没有 verdict 仍算有效命中（垃圾本就不评严重度）', async () => {
+    await setCachedCard(
+      KEY,
+      MODEL,
+      card({ detailLevel: 'full', verdict: null, isSpam: true })
+    );
+    expect(await getCachedCard(KEY, MODEL)).not.toBeNull();
+  });
+
+  it('有 verdict 的完整卡片正常命中', async () => {
+    await setCachedCard(
+      KEY,
+      MODEL,
+      card({
+        detailLevel: 'full',
+        verdict: { severity: 'high', severityReason: '核心功能不可用', oneLiner: 'x' },
+      })
+    );
+    expect(await getCachedCard(KEY, MODEL)).not.toBeNull();
+  });
 });
 
 describe('缓存容量淘汰', () => {

@@ -194,6 +194,17 @@ function RepoRow({
             <span className="badge">{TYPE_LABEL[card.type.value]}</span>
             {card?.isSpam && <span className="badge badge-low">疑似推广</span>}
           </>
+        ) : card ? (
+          // 卡片存在但 verdict 为 null（ADR-057）：说明**已经分析过了**，
+          // 只是模型没给出可用结论（输出不合规 / 超时被降级）。
+          // 旧版这里一律显示「未分析」，用户看到「已分析 10 条」却每行「未分析」，
+          // 完全无法判断到底跑没跑——把「降级」伪装成「没做」是最糟的反馈。
+          <>
+            <span className="badge">{TYPE_LABEL[card.type.value]}</span>
+            <span className="badge badge-low" title="模型未返回可用的严重度结论，可点「重新分析」重试">
+              判定不完整
+            </span>
+          </>
         ) : (
           <span className="muted" style={{ fontSize: 11 }}>
             未分析

@@ -680,8 +680,9 @@ export const useStore = create<State>((set, get) => ({
 
         const key: IssueKey = { ...repoScope, number: item.number };
         try {
-          // 走单条链路：命中缓存秒回，未命中才调模型（ADR-034 的轻量分诊）
-          const res = await call({ type: 'TRIAGE_ISSUE', key });
+          // 走轻量分诊（ADR-057）：概览只要类型/严重度/一句话，
+          // 不生成报告、不取码。既快，schema 失败率也远低于完整分诊。
+          const res = await call({ type: 'TRIAGE_ISSUE', key, light: true });
           if (res.type === 'TRIAGE_RESULT') {
             set((s) => ({ repoCards: { ...s.repoCards, [item.number]: res.card } }));
           }

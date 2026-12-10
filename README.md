@@ -59,13 +59,17 @@ pnpm build
 
 **GitHub**：用 [fine-grained PAT](https://github.com/settings/personal-access-tokens/new)。Repository access 选 `All repositories`；权限只需改 Issues——只看建议选 Read-only，要执行动作选 Read and write。
 
-**模型**：只支持 OpenAI 兼容协议，不预置默认模型。
+**模型**：只支持 OpenAI 兼容协议。设置页内置服务商预设，选中即自动填好端点与模型名，通常只需粘贴 API Key。
 
-| 场景 | Base URL | 模型名 |
+| 服务商 | 端点 | 默认模型 |
 |---|---|---|
+| DeepSeek | `https://api.deepseek.com/v1` | `deepseek-chat` |
+| OpenAI（GPT） | `https://api.openai.com/v1` | `gpt-4o-mini` |
+| Kimi（Moonshot） | `https://api.moonshot.cn/v1` | `moonshot-v1-8k` |
+| 智谱 GLM | `https://open.bigmodel.cn/api/paas/v4` | `glm-4-flash` |
+| 通义千问 | `https://dashscope.aliyuncs.com/compatible-mode/v1` | `qwen-plus` |
 | 本机 Ollama | `http://localhost:11434/v1` | `qwen2.5:7b` |
-| 局域网 Ollama | `http://192.168.x.x:11434/v1` | `qwen2.5:7b` |
-| 云端 API | 服务商地址 | `gpt-4o-mini` |
+| 自定义 | 自行填写 | 自行填写 |
 
 建议用 7B 及以上模型，更小的模型 JSON 合规率明显下降。
 

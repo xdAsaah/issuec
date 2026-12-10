@@ -29,7 +29,7 @@ export const ERROR_META: Record<
   AUTH_REQUIRED: { message: '请先连接 GitHub', retryable: false, action: 'auth' },
   MODEL_NOT_CONFIGURED: { message: '请先在设置中配置模型', retryable: false, action: 'settings' },
   MODEL_UNREACHABLE: {
-    message: '无法连接模型服务，请检查地址与 Ollama 是否运行',
+    message: '无法连接模型服务，请检查设置里的端点地址与 API Key 是否正确',
     retryable: true,
   },
   RATE_LIMITED: { message: 'GitHub 请求受限，请稍后重试', retryable: true },
