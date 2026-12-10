@@ -3,7 +3,7 @@ import { describe, expect, it } from 'vitest';
 import { buildDraftPrompt, sanitizeDraft } from '../../src/background/draft';
 import { normalizeStyle, pickMaintainerComments, styleConfidence } from '../../src/background/style';
 import type { GithubComment } from '../../src/background/github/types';
-import type { RepoStyle, TriageCard } from '../../src/shared/types';
+import { RepoStyleSchema, type RepoStyle, type TriageCard } from '../../src/shared/types';
 
 function comment(author: string | null, body: string): GithubComment {
   return { author, body, createdAt: '2026-01-01' };
@@ -94,6 +94,25 @@ describe('normalizeStyle', () => {
     const s = normalizeStyle({}, 5, 'o/r', 1);
     expect(s.structure).toEqual({ usesList: false, usesEmoji: false, usesCodeBlock: false });
   });
+
+  // ADR-045 回归：这是草稿功能对零评论仓库完全不可用的直接原因。
+  // styleConfidence(0) 返回 'none'，而 RepoStyleSchema.confidence 原本只允许
+  // high/low——normalizeStyle 产出的对象过不了自己的契约，直接抛 ZodError。
+  // 实测触发点：xdAsaah/issuec#1（新仓库，0 条评论）。
+  it('零样本时 normalizeStyle 不抛错，confidence 为 none', () => {
+    expect(() => normalizeStyle({}, 0, 'o/r', 1)).not.toThrow();
+    expect(normalizeStyle({}, 0, 'o/r', 1).confidence).toBe('none');
+  });
+
+  it('normalizeStyle 的产物能通过 RepoStyleSchema 校验（零样本）', () => {
+    const s = normalizeStyle({}, 0, 'o/r', 1);
+    expect(RepoStyleSchema.safeParse(s).success).toBe(true);
+  });
+
+  it('normalizeStyle 的产物能通过 RepoStyleSchema 校验（有样本）', () => {
+    const s = normalizeStyle({ tone: 'casual', phrases: ['好的'] }, 8, 'o/r', 1);
+    expect(RepoStyleSchema.safeParse(s).success).toBe(true);
+  });
 });
 
 describe('sanitizeDraft', () => {
@@ -174,5 +193,23 @@ describe('buildDraftPrompt（ADR-020 关键约束）', () => {
   it('把缺失字段作为追问内容传入', () => {
     const p = buildDraftPrompt({ card, style, issueBody: 'body' });
     expect(p).toContain('复现步骤');
+  });
+
+  // ADR-045 回归：仓库零评论时 getRepoStyle 返回 confidence='none' 的空画像，
+  // 它不是 null，但没有任何可模仿内容。旧实现把它当可用画像，
+  // 拼出一段「语言 mixed、语气 neutral、不用列表」的假画像给模型。
+  it('confidence=none 的空画像按「无画像」处理', () => {
+    const emptyStyle: RepoStyle = {
+      ...style,
+      phrases: [],
+      examples: [],
+      closing: null,
+      sampleSize: 0,
+      confidence: 'none',
+    };
+    const p = buildDraftPrompt({ card, style: emptyStyle, issueBody: 'body' });
+    expect(p).toContain('历史回复不足');
+    expect(p).not.toContain('高频短语');
+    expect(p).not.toContain('代表性原文');
   });
 });

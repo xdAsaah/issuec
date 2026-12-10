@@ -36,6 +36,8 @@ import {
 import { readStored, writeStored } from './storage';
 import { triageIssue } from './triage';
 
+import { ZodError } from 'zod';
+
 /** 向所有已打开的侧边栏广播（ADR-013：SPA 切换 issue 不刷新页面） */
 function broadcast(res: Response): void {
   chrome.runtime.sendMessage(res).catch(() => {
@@ -57,7 +59,8 @@ function pushToTab(tabId: number | undefined, res: Response): void {
   });
 }
 
-function toErrorPayload(e: unknown, key?: CurrentIssue['key']): ErrorPayload {
+/** 导出仅供单测：错误对象到用户可见文案的映射是纯函数，可直接断言 */
+export function toErrorPayload(e: unknown, key?: CurrentIssue['key']): ErrorPayload {
   if (e instanceof GithubError) {
     return { code: e.code, message: e.message, retryable: e.code === ERROR_CODES.RATE_LIMITED, ...(key ? { key } : {}) };
   }
@@ -69,6 +72,27 @@ function toErrorPayload(e: unknown, key?: CurrentIssue['key']): ErrorPayload {
       ...(key ? { key } : {}),
     };
   }
+
+  // ZodError 必须单独处理（ADR-045）。
+  //
+  // ZodError.message 是**整个 issues 数组的 JSON 序列化**，形如
+  //   [{"received":"none","code":"invalid_enum_value","options":["high","low"],...}]
+  // 直接当 message 返回，用户会在侧边栏看到这坨东西——实测确实发生过
+  // （xdAsaah/issuec#1，仓库零评论导致 styleConfidence='none' 过不了 schema）。
+  // 这类错误对用户毫无意义，也不该暴露内部字段名，统一转成可读文案。
+  if (e instanceof ZodError) {
+    const first = e.issues[0];
+    const where = first?.path.join('.') ?? '';
+    return {
+      code: ERROR_CODES.SCHEMA_INVALID,
+      message: where
+        ? `数据结构校验失败（字段 ${where}），请重试或更新插件`
+        : '数据结构校验失败，请重试或更新插件',
+      retryable: true,
+      ...(key ? { key } : {}),
+    };
+  }
+
   const message = e instanceof Error ? e.message : String(e);
   return { code: ERROR_CODES.PARSE_FAILED, message, retryable: true, ...(key ? { key } : {}) };
 }

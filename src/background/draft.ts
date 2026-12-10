@@ -31,10 +31,13 @@ export interface DraftInput {
 export function buildDraftPrompt(input: DraftInput): string {
   const { card, style, issueBody } = input;
 
-  // 无画像时明确降级为中性语气，避免小样本学出怪话
-  // 注意：RepoStyle.confidence 只有 high/low（无样本时根本不会产出画像），
-  // 因此 style 为 null 才是「无画像」的唯一情形。
-  const hasUsableStyle = style !== null;
+  // 无可用画像时明确降级为中性语气，避免小样本学出怪话（ADR-020 / ADR-045）。
+  //
+  // 判定必须看 confidence 而不是只看 style 是否为 null：
+  // 仓库零评论时 getRepoStyle 会返回一个 confidence='none' 的空画像，
+  // 它不是 null，但里面没有任何可模仿的内容——照着它拼提示词等于告诉模型
+  // 「语言 mixed、语气 neutral、不用列表」，反而比「无画像」更误导。
+  const hasUsableStyle = style !== null && style.confidence !== 'none';
   const styleBlock = hasUsableStyle
     ? `【语气画像】
 - 语言：${style.language}

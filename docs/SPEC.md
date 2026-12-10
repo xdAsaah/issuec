@@ -1410,3 +1410,58 @@ ready → executing(confirm dialog) → ready(回执)
 - **教训**：**「禁止某个短语」几乎总是无效的，要禁的是词类**。模型会换一个同义词继续犯同样的错。
   另一个教训是**上下文不对称**：分诊链路有的信息，报告链路不一定有——要求模型做某件事之前，
   先确认它拿得到做这件事所需的材料。
+
+### ADR-045 零评论仓库的草稿崩溃，以及三处「契约自相矛盾」
+
+- **触发**：在自有仓库 `xdAsaah/issuec#1` 实测草稿功能，侧边栏直接显示：
+  ```
+  [{"received":"none","code":"invalid_enum_value","options":["high","low"],
+    "path":["confidence"],"message":"Invalid enum value. Expected 'high' | 'low', received 'none'"}]
+  ```
+- **根因（三处独立缺陷串成一条链）**：
+  1. **契约自相矛盾**：`styleConfidence(0)` 返回 `'none'`，但 `RepoStyleSchema.confidence`
+     只允许 `high | low`。于是「仓库零评论」时 `normalizeStyle` 产出的对象
+     **过不了自己的 schema**，`getRepoStyle` 抛 ZodError。
+     草稿功能对任何新仓库（0 条维护者回复）**完全不可用**。
+  2. **降级判断写错**：`buildDraftPrompt` 用 `style !== null` 判断「有无画像」，
+     但零样本时返回的是 `confidence='none'` 的空对象而非 null。
+     即使 schema 修好，它仍会把「语言 mixed、语气 neutral、不用列表」这组无意义属性
+     当真实画像喂给模型——比不提供画像更误导。
+  3. **错误信息未加工**：`toErrorPayload` 只处理 GithubError / ModelError，
+     其余一律取 `e.message`。而 `ZodError.message` 是**整个 issues 数组的 JSON**，
+     直接显示给用户。
+- **决策**：
+  1. `RepoStyleSchema.confidence` 扩为 `high | low | none`，与 `CommentDraft.styleConfidence` 对齐。
+  2. `buildDraftPrompt` 改为 `style !== null && style.confidence !== 'none'`。
+  3. `toErrorPayload` 增加 ZodError 分支，转成「数据结构校验失败（字段 confidence）」，
+     不暴露内部结构；`code` 用 `SCHEMA_INVALID`，可重试。
+- **顺带修的第四个问题（同一 issue 暴露）**：
+  `xdAsaah/issuec#1` 类型为 `other`、无报告，生成的任务卡是：
+  ```
+  ## 问题 写操作链路验证：标签添加与撤销
+  ## 类型 其他
+  ## 验收标准
+  - 按上述要求完成，不破坏既有功能        ← 没有「要求」段
+  - 改动范围尽量局限在上述位置            ← 没有「位置」段
+  ```
+  两处「上述」全是悬空引用。修法：
+  1. 新增 `isTaskCardUseful(card)`：other 类型、无报告、或根因/位置/下一步全空时返回 false；
+  2. 验收标准按实际输出了哪些段落动态措辞——没位置就不说「上述位置」，
+     没要求就不说「上述要求」，改为「先确认要做什么再动手；若信息不足，先说明缺什么，不要猜」；
+  3. UI 在不可用时显示「这条 issue 没有可交代的根因或代码位置，暂不生成任务卡」，
+     而不是给一个看起来完整、实则空洞的卡。
+- **教训**：**同一语义在两层用不同枚举，迟早会撞**。`styleConfidence()` 和 `RepoStyleSchema`
+  都在描述「画像可用程度」，一个有三档、一个只有两档，编译期不会报错，运行时才炸。
+  另一个教训是**「看起来完整」比「明确为空」更危险**——空壳任务卡会让用户以为插件坏了，
+  而一句「暂不生成」是清晰的。
+
+### ADR-046 任务卡「悬空引用」：段落存在性检查
+
+- **背景**：ADR-045 顺带修复的问题单独记录，因为它是**模板拼接类功能的通用陷阱**。
+- **问题形态**：验收标准是静态文本，却引用了动态生成的段落（「上述位置」「上述要求」）。
+  段落不存在时，引用就悬空。这类缺陷不会报错、不会崩，只会让输出变得没用。
+- **决策**：拼接时记录 `hasLocations` / `hasRequirements`，验收标准的措辞跟着变。
+- **验证**：新增 3 条单测，分别断言「无位置段时不说上述位置」「无要求段时不说上述要求」
+  「两者都有时保留原措辞」。
+- **通用原则**：**凡是模板里出现「上述 X」「前面提到的 Y」，就必须在拼接时确认 X / Y 真的输出了**。
+  静态文案 + 动态段落 = 悬空引用的温床。

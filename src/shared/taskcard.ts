@@ -46,6 +46,32 @@ export interface TaskCardInput {
 }
 
 /**
+ * 这张卡是否有足够内容值得交给智能体（ADR-045）。
+ *
+ * 反例（实测 xdAsaah/issuec#1，类型 other、无报告）生成的任务卡是：
+ *   请处理 GitHub issue xdAsaah/issuec#1
+ *   ## 问题 写操作链路验证：标签添加与撤销
+ *   ## 类型 其他
+ *   ## 验收标准
+ *   - 按上述要求完成，不破坏既有功能        ← 没有「要求」段
+ *   - 改动范围尽量局限在上述位置            ← 没有「位置」段
+ *   ---
+ *
+ * 两处「上述」全是悬空引用，智能体拿到后无从下手，用户也以为插件坏了。
+ * 与其生成一张看起来完整、实则空洞的卡，不如明确告诉用户「这条没什么可交代的」。
+ *
+ * 判定标准：至少要有根因、已核实位置、下一步要求三者之一，且不是 other 类型
+ * （other 按 ADR-040 本就不产出任何动作建议）。
+ */
+export function isTaskCardUseful(card: TriageCard): boolean {
+  if (card.isSpam || card.issueState === 'closed' || card.inProgress) return false;
+  if (card.type.value === 'other') return false;
+  const r = card.report;
+  if (!r) return false;
+  return Boolean(r.rootCause?.trim()) || r.locations.length > 0 || r.nextSteps.length > 0;
+}
+
+/**
  * 生成可直接复制给智能体的任务描述（Markdown）。
  *
  * 只包含智能体真正需要的东西：
@@ -96,6 +122,8 @@ export function buildTaskPrompt({ card, body }: TaskCardInput): string {
     lines.push('');
   }
 
+  // 记录实际输出了哪些段落：验收标准不能引用不存在的段落（ADR-045）
+  const hasLocations = Boolean(report?.locations.length);
   if (report?.locations.length) {
     lines.push(`## 涉及位置（已核实）`);
     for (const loc of report.locations) {
@@ -103,18 +131,20 @@ export function buildTaskPrompt({ card, body }: TaskCardInput): string {
       lines.push(`- \`${at}\``);
       if (loc.code) lines.push(`  \`\`\``);
       if (loc.code) lines.push(`  ${loc.code}`);
-      if (loc.code) lines.push(`  \`\`\``);
+      if (loc.code) lines.push('  ```');
     }
     lines.push('');
   }
 
+  const hasRequirements = Boolean(report?.nextSteps.length);
   if (report?.nextSteps.length) {
     lines.push(`## 要求`);
     report.nextSteps.forEach((s, i) => lines.push(`${i + 1}. ${s}`));
     lines.push('');
   }
 
-  // 验收标准：给智能体一个明确的完成信号，避免它改一半就停
+  // 验收标准：给智能体一个明确的完成信号，避免它改一半就停。
+  // 措辞必须与实际输出了哪些段落一致，否则会出现「上述位置」但没有位置段的悬空引用。
   lines.push(`## 验收标准`);
   if (card.type.value === 'bug') {
     lines.push('- 按上面的复现路径验证，问题不再出现');
@@ -125,7 +155,16 @@ export function buildTaskPrompt({ card, body }: TaskCardInput): string {
   } else {
     lines.push('- 按上述要求完成，不破坏既有功能');
   }
-  lines.push('- 改动范围尽量局限在上述位置，不要顺手重构无关代码');
+  // 只有真的给了位置，才说「局限在上述位置」
+  lines.push(
+    hasLocations
+      ? '- 改动范围尽量局限在上述位置，不要顺手重构无关代码'
+      : '- 改动范围尽量局限，不要顺手重构无关代码'
+  );
+  // 只有真的给了要求，才提「上述要求」；否则让智能体先自己确认要做什么
+  if (!hasRequirements) {
+    lines.push('- 先确认要做什么再动手；若信息不足，先说明缺什么，不要猜');
+  }
   lines.push('');
 
   if (body) {

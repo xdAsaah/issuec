@@ -3,7 +3,7 @@
 // 展示原则：无证据的动作不展示（与 sanitizeTriageCard 形成双重保障）；
 // 低置信建议降级为「仅供参考」，弱化视觉权重。
 import { HIGH_CONFIDENCE, LOW_CONFIDENCE } from '@shared/constants';
-import { buildTaskPrompt, isTitleRestatement } from '@shared/taskcard';
+import { buildTaskPrompt, isTaskCardUseful, isTitleRestatement } from '@shared/taskcard';
 import type { TriageCard } from '@shared/types';
 import { useState } from 'react';
 
@@ -385,9 +385,16 @@ export default function TriageCardView({
 
       {/* 复制任务卡：放在报告之后，用户读完「是什么问题」立刻就能「拿去开工」。
           已关闭 / 进行中的不给（ADR-037 / ADR-038）：让用户去修一个已修好、
-          或别人正在修的问题，只会造成重复劳动。 */}
-      {!card.isSpam && card.issueState !== 'closed' && !card.inProgress && (
+          或别人正在修的问题，只会造成重复劳动。
+          没有可用内容时也不给（ADR-045）：否则生成的卡里全是悬空的「上述位置」。 */}
+      {isTaskCardUseful(card) ? (
         <CopyTaskButton card={card} />
+      ) : (
+        !card.isSpam && card.issueState !== 'closed' && !card.inProgress && (
+          <div className="muted" style={{ fontSize: 11, marginTop: 8 }}>
+            这条 issue 没有可交代的根因或代码位置，暂不生成任务卡。
+          </div>
+        )
       )}
 
       {card.report ? (

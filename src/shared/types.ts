@@ -368,8 +368,17 @@ export const RepoStyleSchema = z.object({
   /** 3-5 条原文，作为 few-shot */
   examples: z.array(z.string()).max(5),
   sampleSize: z.number().int().min(0),
-  /** low 表示样本不足，生成时降级为中性语气 */
-  confidence: z.enum(['high', 'low']),
+  /**
+   * 语气画像的可用程度（ADR-045）。
+   *
+   * 必须是 high / low / none 三档，与 CommentDraft.styleConfidence 保持一致。
+   *
+   * 原实现只有 high / low，但 styleConfidence(0) 返回 'none'——
+   * 「零样本」时 normalizeStyle 产出的画像过不了自己的 schema，
+   * 直接抛 ZodError，草稿功能对没有任何维护者回复的仓库**完全不可用**。
+   * 实测触发点：xdAsaah/issuec#1（新仓库，0 条评论）。
+   */
+  confidence: z.enum(['high', 'low', 'none']),
   generatedAt: z.number().int(),
 });
 export type RepoStyle = z.infer<typeof RepoStyleSchema>;

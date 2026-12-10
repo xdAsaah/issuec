@@ -4,7 +4,12 @@
 // 关键约束：纯本地拼装，不调用模型——数据都已校验过，拼装是确定性的。
 import { describe, expect, it } from 'vitest';
 
-import { buildOneLiner, buildTaskPrompt, isTitleRestatement } from '../../src/shared/taskcard';
+import {
+  buildOneLiner,
+  buildTaskPrompt,
+  isTaskCardUseful,
+  isTitleRestatement,
+} from '../../src/shared/taskcard';
 import type { TriageCard } from '../../src/shared/types';
 
 function makeCard(over: Partial<TriageCard> = {}): TriageCard {
@@ -209,5 +214,63 @@ describe('buildTaskPrompt 摘要去重（ADR-043）', () => {
     const t = buildTaskPrompt({ card });
     expect(t).not.toContain('## 摘要');
     expect(t).toContain('## 问题');
+  });
+});
+
+describe('buildTaskPrompt 不产生悬空引用（ADR-045）', () => {
+  // 实测 xdAsaah/issuec#1（other 类型、无报告）生成的任务卡里，
+  // 验收标准写了「按上述要求完成」和「局限在上述位置」，
+  // 但卡里既没有「要求」段也没有「位置」段——智能体拿到无从下手。
+  it('没有位置段时不说「上述位置」', () => {
+    const card = makeCard({
+      report: { ...makeCard().report!, locations: [] },
+    });
+    const t = buildTaskPrompt({ card });
+    expect(t).not.toContain('## 涉及位置');
+    expect(t).not.toContain('上述位置');
+  });
+
+  it('没有要求段时不说「上述要求」，改为提示先确认', () => {
+    const card = makeCard({
+      report: { ...makeCard().report!, nextSteps: [] },
+    });
+    const t = buildTaskPrompt({ card });
+    expect(t).not.toContain('## 要求');
+    expect(t).not.toContain('上述要求');
+    expect(t).toContain('先确认要做什么');
+  });
+
+  it('有位置和要求时保留原有措辞', () => {
+    const t = buildTaskPrompt({ card: makeCard() });
+    expect(t).toContain('上述位置');
+  });
+});
+
+describe('isTaskCardUseful（ADR-045）', () => {
+  it('有根因或位置或下一步 → 可用', () => {
+    expect(isTaskCardUseful(makeCard())).toBe(true);
+  });
+
+  it('other 类型 → 不可用（ADR-040 本就不给动作）', () => {
+    expect(isTaskCardUseful(makeCard({ type: { value: 'other', confidence: 0.5, rationale: '' } }))).toBe(
+      false
+    );
+  });
+
+  it('无报告 → 不可用', () => {
+    expect(isTaskCardUseful(makeCard({ report: null }))).toBe(false);
+  });
+
+  it('报告里根因、位置、下一步全空 → 不可用', () => {
+    const card = makeCard({
+      report: { ...makeCard().report!, rootCause: '  ', locations: [], nextSteps: [] },
+    });
+    expect(isTaskCardUseful(card)).toBe(false);
+  });
+
+  it('已关闭 / 进行中 / 垃圾 → 不可用', () => {
+    expect(isTaskCardUseful(makeCard({ issueState: 'closed' }))).toBe(false);
+    expect(isTaskCardUseful(makeCard({ inProgress: true }))).toBe(false);
+    expect(isTaskCardUseful(makeCard({ isSpam: true }))).toBe(false);
   });
 });
