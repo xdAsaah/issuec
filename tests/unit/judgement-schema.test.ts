@@ -130,9 +130,23 @@ describe('报告提示词（ADR-043 / ADR-044）', () => {
     expect(REPORT_SYSTEM).toContain('不要照抄本文中的任何示例');
   });
 
-  it('severityReason 禁止以泛词开头', () => {
-    // 实测 69/94 以「影响…」开头，只禁完整短语（「影响用户体验」）不够
-    expect(REPORT_SYSTEM).toContain('禁止以「影响」「需要」「可能」「存在」开头');
+  it('severityReason 禁止空泛表述，句首句中都不行', () => {
+    // 实测 69/94 以「影响…」开头；只禁开头不够——
+    // #10 又出现「缺少保存提示，影响用户体验但无明确损坏」，把废话塞进了句子中间。
+    expect(REPORT_SYSTEM).toContain('无论出现在句首还是句中');
+    expect(REPORT_SYSTEM).toContain('「影响用户体验」「影响使用」');
+  });
+
+  it('severityReason 禁止「不影响核心功能」这类评价性结论', () => {
+    expect(REPORT_SYSTEM).toContain('评价性结论');
+    expect(REPORT_SYSTEM).toContain('用户要的是「影响什么」，不是「影响多大」');
+  });
+
+  it('类型判定不被疑问句带偏（security vs question）', () => {
+    // 实测 #8「PAT 明文存在 storage.local，能否改用 storage.session」
+    // 被判成 question，实际是 security：正文陈述了现状缺陷，不是求解释。
+    expect(TRIAGE_SYSTEM).toContain('不要被疑问句带偏');
+    expect(TRIAGE_SYSTEM).toContain('正文在说什么');
   });
 
   it('nextSteps 禁止以泛动词开头', () => {
