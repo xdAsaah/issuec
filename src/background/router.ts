@@ -19,7 +19,7 @@ import { getCachedCard, setCachedCard, clearCachedCard } from './cache';
 import { recordDismissal } from './dismissals';
 import { generateDraft } from './draft';
 import { executeAction, undoAction } from './executor';
-import { fetchIssueBundle } from './github/client';
+import { fetchIssueBundle, fetchRepoOpenIssues } from './github/client';
 import { GithubError } from './github/client';
 import { dedupeTriage } from './inflight';
 import { failJob, finishJob, getJob, isStale, startJob, updateJobStage } from './jobs';
@@ -256,6 +256,43 @@ async function runPrefetch(
 }
 
 /**
+ * 拉取仓库 open issue 列表（ADR-055 仓库概览）。
+ *
+ * 只做「列出有哪些 open issue」，不做判定。
+ * 判定由侧边栏逐条发 TRIAGE_ISSUE 完成——理由：
+ * 1. 一条 issue 4–20s，100 条放后台跑会长时间占用 SW，且中途被终止就全丢；
+ * 2. 逐条请求时每条结果立刻落缓存并回填 UI，用户能看到进度、能随时中止；
+ * 3. 复用现有单条链路，不新增第二套分诊逻辑（ADR-052 的教训：重复逻辑必漂移）。
+ */
+async function handleListRepoIssues(
+  req: Extract<Request, { type: 'LIST_REPO_ISSUES' }>
+): Promise<Response> {
+  const auth = await getAuthRecord();
+  if (!auth) {
+    return {
+      type: 'ERROR',
+      error: { code: ERROR_CODES.AUTH_REQUIRED, message: ERROR_META.AUTH_REQUIRED.message, retryable: false },
+    };
+  }
+
+  try {
+    const page = await fetchRepoOpenIssues(req.owner, req.repo, {
+      token: auth.token,
+      ...(req.after !== undefined ? { after: req.after } : {}),
+      ...(req.pageSize !== undefined ? { pageSize: req.pageSize } : {}),
+    });
+    return {
+      type: 'REPO_ISSUES',
+      items: page.items,
+      hasNextPage: page.hasNextPage,
+      endCursor: page.endCursor,
+    };
+  } catch (e) {
+    return { type: 'ERROR', error: toErrorPayload(e) };
+  }
+}
+
+/**
  * 写操作（ADR-019）。只读检查在 executor 内部做——不信任前端。
  */
 async function handleExecuteAction(
@@ -408,6 +445,9 @@ export async function route(req: Request, senderTabId?: number): Promise<Respons
 
     case 'LIST_SIGNALS':
       return handleListSignals(req, senderTabId);
+
+    case 'LIST_REPO_ISSUES':
+      return handleListRepoIssues(req);
 
     case 'EXECUTE_ACTION':
       return handleExecuteAction(req);

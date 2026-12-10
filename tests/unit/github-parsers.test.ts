@@ -3,6 +3,7 @@ import { describe, expect, it } from 'vitest';
 import {
   extractGraphqlError,
   parseIssueBundle,
+  parseRepoOpenIssues,
   parseSearchResponse,
 } from '../../src/background/github/parsers';
 
@@ -145,5 +146,52 @@ describe('parseSearchResponse', () => {
 
   it('空结果返回空数组', () => {
     expect(parseSearchResponse({ data: { search: { nodes: [] } } }, 7)).toEqual([]);
+  });
+});
+
+describe('parseRepoOpenIssues（ADR-055）', () => {
+  it('解析列表与分页信息', () => {
+    const page = parseRepoOpenIssues({
+      data: {
+        repository: {
+          issues: {
+            pageInfo: { hasNextPage: true, endCursor: 'c1' },
+            nodes: [
+              { number: 3, title: 'c', updatedAt: '2026-01-01T00:00:00Z' },
+              { number: 1, title: 'a', updatedAt: '2026-01-02T00:00:00Z' },
+            ],
+          },
+        },
+      },
+    });
+    expect(page.items.map((i) => i.number)).toEqual([3, 1]);
+    expect(page.hasNextPage).toBe(true);
+    expect(page.endCursor).toBe('c1');
+  });
+
+  it('跳过 null / 缺字段节点，不让一条坏数据毁掉整页', () => {
+    const page = parseRepoOpenIssues({
+      data: {
+        repository: {
+          issues: {
+            pageInfo: { hasNextPage: false, endCursor: null },
+            nodes: [null, { title: 'no num' }, { number: 9, title: 'ok' }],
+          },
+        },
+      },
+    });
+    expect(page.items.map((i) => i.number)).toEqual([9]);
+    expect(page.hasNextPage).toBe(false);
+  });
+
+  it('updatedAt 缺失时给空串而不是 undefined', () => {
+    const page = parseRepoOpenIssues({
+      data: { repository: { issues: { nodes: [{ number: 2, title: 'x' }] } } },
+    });
+    expect(page.items[0]?.updatedAt).toBe('');
+  });
+
+  it('仓库不存在时抛错，由调用方转成用户可见错误', () => {
+    expect(() => parseRepoOpenIssues({ data: { repository: null } })).toThrow();
   });
 });

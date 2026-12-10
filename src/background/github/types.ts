@@ -3,7 +3,6 @@
 import { z } from 'zod';
 
 import { IssueKeySchema } from '@shared/types';
-
 export const GithubCommentSchema = z.object({
   author: z.string().nullable(),
   body: z.string(),

@@ -473,6 +473,20 @@ export const CurrentIssueSchema = z.object({
 });
 export type CurrentIssue = z.infer<typeof CurrentIssueSchema>;
 
+/**
+ * 仓库 open issue 摘要（ADR-055 仓库概览）。
+ *
+ * 刻意只保留概览页需要的三个字段：一次要列几十上百条，
+ * 带正文会让消息体与内存开销都失去控制。详细判定仍逐条走 TRIAGE_ISSUE。
+ */
+export const RepoIssueSummarySchema = z.object({
+  number: z.number().int().positive(),
+  title: z.string(),
+  /** ISO 时间串；GitHub 未返回时为空串 */
+  updatedAt: z.string().default(''),
+});
+export type RepoIssueSummary = z.infer<typeof RepoIssueSummarySchema>;
+
 // ---------- 任务状态（ADR-014） ----------
 
 /**

@@ -5,7 +5,7 @@
 import { ERROR_CODES, type ErrorCode } from '@shared/constants';
 import type { IssueKey } from '@shared/types';
 
-import { ISSUE_BUNDLE_QUERY, SEARCH_ISSUES_QUERY } from './queries';
+import { ISSUE_BUNDLE_QUERY, REPO_OPEN_ISSUES_QUERY, SEARCH_ISSUES_QUERY } from './queries';
 import {
   ADD_ASSIGNEES_MUTATION,
   ADD_LABELS_MUTATION,
@@ -22,8 +22,11 @@ import {
 import {
   extractGraphqlError,
   parseIssueBundle,
+  parseRepoOpenIssues,
   parseSearchResponse,
   type IssueBundleResponse,
+  type RepoOpenIssuesPage,
+  type RepoOpenIssuesResponse,
   type SearchResponse,
 } from './parsers';
 import type { IssueBundle, SearchHit } from './types';
@@ -143,6 +146,30 @@ export async function searchSimilarIssues(
   const q = `repo:${key.owner}/${key.repo} is:issue ${query}`.trim();
   const raw = await graphql<SearchResponse>(SEARCH_ISSUES_QUERY, { q, first: 20 }, opts);
   return parseSearchResponse(raw, key.number);
+}
+
+/**
+ * 拉一页仓库 open issue（ADR-055 仓库概览）。
+ *
+ * 与 fetchIssueBundle 的区别：这里只拿编号/标题/更新时间，不带正文。
+ * 概览要一次列出几十上百条，正文由后续逐条 TRIAGE_ISSUE 各自去拉。
+ */
+export async function fetchRepoOpenIssues(
+  owner: string,
+  repo: string,
+  opts: RequestOptions & { after?: string | null; pageSize?: number }
+): Promise<RepoOpenIssuesPage> {
+  const raw = await graphql<RepoOpenIssuesResponse>(
+    REPO_OPEN_ISSUES_QUERY,
+    {
+      owner,
+      repo,
+      first: opts.pageSize ?? 50,
+      after: opts.after ?? null,
+    },
+    { token: opts.token, ...(opts.signal ? { signal: opts.signal } : {}) }
+  );
+  return parseRepoOpenIssues(raw);
 }
 
 /**

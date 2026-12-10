@@ -5,9 +5,10 @@ import { useStore } from './store';
 import TriageCardView from './components/TriageCard';
 import ConfirmDialog from './components/ConfirmDialog';
 import DraftPanel from './components/DraftPanel';
+import RepoOverview from './components/RepoOverview';
 import SettingsView from './Settings';
 
-type Tab = 'triage' | 'settings';
+type Tab = 'triage' | 'repo' | 'settings';
 
 const STAGE_TEXT: Record<string, string> = {
   fetching: '正在拉取 issue…',
@@ -48,6 +49,16 @@ export default function App() {
     insertDraft,
     refreshIssue,
     dismissSuggestion,
+    repoScope,
+    repoIssues,
+    repoCards,
+    scanning,
+    scanProgress,
+    scanFailed,
+    repoError,
+    loadRepoIssues,
+    startScan,
+    stopScan,
   } = useStore();
   const [tab, setTab] = useState<Tab>('triage');
 
@@ -106,6 +117,9 @@ export default function App() {
         <button className={tab === 'triage' ? 'active' : ''} onClick={() => setTab('triage')}>
           分诊
         </button>
+        <button className={tab === 'repo' ? 'active' : ''} onClick={() => setTab('repo')}>
+          仓库概览
+        </button>
         <button className={tab === 'settings' ? 'active' : ''} onClick={() => setTab('settings')}>
           设置
         </button>
@@ -113,6 +127,21 @@ export default function App() {
 
       {tab === 'settings' && settings && (
         <SettingsView settings={settings} auth={auth} onSave={saveSettings} onLogin={loginPat} />
+      )}
+
+      {tab === 'repo' && (
+        <RepoOverview
+          scope={repoScope}
+          issues={repoIssues}
+          cards={repoCards}
+          scanning={scanning}
+          progress={scanProgress}
+          failed={scanFailed}
+          error={repoError}
+          onLoad={() => void loadRepoIssues()}
+          onStart={() => void startScan()}
+          onStop={stopScan}
+        />
       )}
 
       {tab === 'triage' && (

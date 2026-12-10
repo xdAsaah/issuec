@@ -61,6 +61,22 @@ export const PREFETCH = {
   MAX_ITEMS: 30,
 } as const;
 
+/**
+ * 仓库概览扫描约束（ADR-055）。
+ *
+ * 为什么默认上限只有 100：本地 7B 单条 4–20s，100 条已是一小时量级。
+ * 用户需要的是「先把最要紧的几十条看一遍」，不是「把整个仓库跑完」。
+ * 上限可调，但必须显式改，避免误点后 GPU 被占满几小时。
+ */
+export const REPO_SCAN = {
+  /** 一次扫描最多分析多少条（成本护栏） */
+  DEFAULT_LIMIT: 100,
+  /** 每页拉取条数（GitHub GraphQL 上限 100） */
+  PAGE_SIZE: 50,
+  /** 并发分析的条数：与列表预取一致，避免同时压垮本地模型 */
+  CONCURRENCY: 2,
+} as const;
+
 export const CACHE = {
   TTL_MS: 24 * 60 * 60 * 1000,
   MAX_ENTRIES: 300,

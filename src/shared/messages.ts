@@ -16,6 +16,7 @@ import {
   DismissRecordSchema,
   IssueKeySchema,
   JobRecordSchema,
+  RepoIssueSummarySchema,
   RepoStyleSchema,
   SettingsSchema,
   SignalModeSchema,
@@ -88,6 +89,21 @@ export const RequestSchema = z.discriminatedUnion('type', [
     /** true 时忽略已缓存的语气画像 */
     refreshStyle: z.boolean().optional(),
   }),
+  /**
+   * 拉取仓库 open issue 列表（ADR-055 仓库概览）。
+   *
+   * 只返回编号/标题/更新时间，不带正文——概览页要列几十上百条。
+   * 每条的详细判定仍走 TRIAGE_ISSUE 逐条完成。
+   */
+  z.object({
+    type: z.literal('LIST_REPO_ISSUES'),
+    owner: z.string().min(1),
+    repo: z.string().min(1),
+    /** 分页游标，首次不传 */
+    after: z.string().nullable().optional(),
+    /** 本页条数，缺省 50 */
+    pageSize: z.number().int().min(1).max(100).optional(),
+  }),
 ]);
 
 /**
@@ -145,6 +161,13 @@ export const ResponseSchema = z.discriminatedUnion('type', [
   z.object({ type: z.literal('UNDO_RESULT'), ok: z.boolean() }),
   /** 回复草稿 */
   z.object({ type: z.literal('COMMENT_DRAFT'), draft: CommentDraftSchema }),
+  /** 仓库 open issue 列表的一页（ADR-055） */
+  z.object({
+    type: z.literal('REPO_ISSUES'),
+    items: z.array(RepoIssueSummarySchema),
+    hasNextPage: z.boolean(),
+    endCursor: z.string().nullable(),
+  }),
 ]);
 export type Response = z.infer<typeof ResponseSchema>;
 export type ResponseType = Response['type'];

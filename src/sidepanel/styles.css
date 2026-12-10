@@ -486,6 +486,30 @@ button:disabled {
   }
 }
 
+/* ---------- 仓库概览（ADR-055） ---------- */
+
+.repo-row {
+  padding: 8px 0;
+  border-bottom: 1px solid var(--border);
+}
+
+.repo-row:last-child {
+  border-bottom: none;
+}
+
+.repo-row-title {
+  color: var(--text);
+  text-decoration: none;
+  font-size: 12px;
+  line-height: 17px;
+  word-break: break-word;
+}
+
+.repo-row-title:hover {
+  color: var(--brand);
+  text-decoration: underline;
+}
+
 /* ---------- 设置页：操作步骤 ---------- */
 
 .help-list {

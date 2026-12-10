@@ -1,20 +1,21 @@
 // 侧边栏状态机（SPEC §8.2）。
 import { create } from 'zustand';
 
-import { parseIssueFromUrl } from '@shared/issue-url';
+import { parseIssueFromUrl, parseRepoFromPageUrl } from '@shared/issue-url';
 import { issueKeyToString } from '@shared/types';
 import type {
   AuthStatus,
   CommentDraft,
   CurrentIssue,
   IssueKey,
+  RepoIssueSummary,
   Settings,
   SuggestedAction,
   TriageCard,
   TriageStage,
   UndoRecord,
 } from '@shared/types';
-import { HIGH_CONFIDENCE } from '@shared/constants';
+import { HIGH_CONFIDENCE, REPO_SCAN } from '@shared/constants';
 import { ApiError, call, subscribe } from './api';
 
 type Phase = 'idle' | 'loading' | 'ready' | 'error';
@@ -76,6 +77,31 @@ async function lookupActiveTabIssue(): Promise<TabIssueLookup> {
   };
 }
 
+/**
+ * 当前活动标签页属于哪个仓库（ADR-055）。
+ *
+ * 概览页的语义是「看整个仓库」，所以任意仓库内页面（详情页 / 列表页 / 代码页）
+ * 都应识别，与列表扫描的严格匹配不同。
+ */
+async function repoFromActiveTab(): Promise<{ owner: string; repo: string } | null> {
+  try {
+    const tabs = await chrome.tabs.query({ active: true, currentWindow: true });
+    const url = tabs[0]?.url;
+    if (!url) return null;
+    return parseRepoFromPageUrl(url);
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * 扫描中止标志（ADR-055）。
+ *
+ * 放在模块作用域而非 state：它是「控制器」不是「视图数据」，
+ * 进 state 会触发无意义的重渲染，且闭包里的 worker 需要读到最新值。
+ */
+let stopRequested = false;
+
 interface State {
   phase: Phase;
   stage: TriageStage | null;
@@ -100,6 +126,22 @@ interface State {
   draft: CommentDraft | null;
   draftLoading: boolean;
   insertResult: string | null;
+
+  // ---------- 仓库概览（ADR-055） ----------
+  /** 概览页当前所在仓库；null 表示当前页面不属于任何仓库 */
+  repoScope: { owner: string; repo: string } | null;
+  /** 拉取到的 open issue 列表（只含编号/标题/更新时间） */
+  repoIssues: RepoIssueSummary[];
+  /** issue 编号 → 轻量分诊结果，扫描过程中逐条回填 */
+  repoCards: Record<number, TriageCard>;
+  /** 正在扫描 */
+  scanning: boolean;
+  /** 扫描进度：已完成 / 计划总数 */
+  scanProgress: { done: number; total: number };
+  /** 本次扫描失败的条数，结束时告知用户而不是静默 */
+  scanFailed: number;
+  /** 概览页的错误（拉列表失败） */
+  repoError: string | null;
 
   init: () => Promise<void>;
   /**
@@ -134,6 +176,14 @@ interface State {
   insertDraft: (body: string) => Promise<void>;
   /** 否决一条建议，落盘后重新分诊（T3.4） */
   dismissSuggestion: (kind: SuggestedAction['kind'], value: string) => Promise<void>;
+
+  // ---------- 仓库概览（ADR-055） ----------
+  /** 拉取仓库 open issue 列表（不分析） */
+  loadRepoIssues: () => Promise<void>;
+  /** 扫描：逐条分析 repoIssues，带并发上限、进度与中止 */
+  startScan: () => Promise<void>;
+  /** 中止正在进行的扫描：当前批次跑完即停，已完成的结果保留 */
+  stopScan: () => void;
 }
 
 export const useStore = create<State>((set, get) => ({
@@ -154,6 +204,14 @@ export const useStore = create<State>((set, get) => ({
   draft: null,
   draftLoading: false,
   insertResult: null,
+
+  repoScope: null,
+  repoIssues: [],
+  repoCards: {},
+  scanning: false,
+  scanProgress: { done: 0, total: 0 },
+  scanFailed: 0,
+  repoError: null,
 
   async init() {
     subscribe((res) => {
@@ -525,5 +583,114 @@ export const useStore = create<State>((set, get) => ({
     } catch (e) {
       set({ actionMessage: e instanceof ApiError ? e.message : '否决失败' });
     }
+  },
+
+  // ---------- 仓库概览（ADR-055） ----------
+
+  async loadRepoIssues() {
+    const scope = await repoFromActiveTab();
+    if (!scope) {
+      set({
+        repoScope: null,
+        repoIssues: [],
+        repoCards: {},
+        repoError: '当前页面不属于任何 GitHub 仓库，请先打开仓库页面',
+      });
+      return;
+    }
+
+    set({
+      repoScope: scope,
+      repoIssues: [],
+      repoCards: {},
+      repoError: null,
+      scanProgress: { done: 0, total: 0 },
+      scanFailed: 0,
+    });
+
+    try {
+      // 分页拉取直到上限：单页 50，默认上限 100，最多 2 次请求
+      const collected: RepoIssueSummary[] = [];
+      let after: string | null = null;
+      while (collected.length < REPO_SCAN.DEFAULT_LIMIT) {
+        const res = await call({
+          type: 'LIST_REPO_ISSUES',
+          owner: scope.owner,
+          repo: scope.repo,
+          after,
+          pageSize: REPO_SCAN.PAGE_SIZE,
+        });
+        if (res.type !== 'REPO_ISSUES') break;
+        collected.push(...res.items);
+        if (!res.hasNextPage || !res.endCursor) break;
+        after = res.endCursor;
+      }
+
+      set({ repoIssues: collected.slice(0, REPO_SCAN.DEFAULT_LIMIT) });
+    } catch (e) {
+      set({ repoError: e instanceof ApiError ? e.message : '拉取 issue 列表失败' });
+    }
+  },
+
+  async startScan() {
+    const { repoScope, repoIssues, scanning, auth, settings } = get();
+    if (scanning || !repoScope || repoIssues.length === 0) return;
+    if (!auth?.connected) {
+      set({ repoError: '请先连接 GitHub' });
+      return;
+    }
+    if (!settings?.model) {
+      set({ repoError: '请先在设置中配置模型' });
+      return;
+    }
+
+    const targets = repoIssues.slice(0, REPO_SCAN.DEFAULT_LIMIT);
+    stopRequested = false;
+    set({
+      scanning: true,
+      repoError: null,
+      scanFailed: 0,
+      scanProgress: { done: 0, total: targets.length },
+    });
+
+    let cursor = 0;
+    let done = 0;
+    let failed = 0;
+
+    const worker = async (): Promise<void> => {
+      while (cursor < targets.length) {
+        if (stopRequested) return;
+        const item = targets[cursor++];
+        if (!item) return;
+
+        const key: IssueKey = { ...repoScope, number: item.number };
+        try {
+          // 走单条链路：命中缓存秒回，未命中才调模型（ADR-034 的轻量分诊）
+          const res = await call({ type: 'TRIAGE_ISSUE', key });
+          if (res.type === 'TRIAGE_RESULT') {
+            set((s) => ({ repoCards: { ...s.repoCards, [item.number]: res.card } }));
+          }
+        } catch {
+          // 单条失败不中断整批：概览页里一条坏数据不该让其余 99 条白跑
+          failed++;
+        }
+        done++;
+        set({ scanProgress: { done, total: targets.length }, scanFailed: failed });
+      }
+    };
+
+    try {
+      await Promise.all(
+        Array.from({ length: Math.min(REPO_SCAN.CONCURRENCY, targets.length) }, () => worker())
+      );
+    } finally {
+      set({ scanning: false });
+      stopRequested = false;
+    }
+  },
+
+  stopScan() {
+    // 只置标志：正在跑的 2 条会自然结束，结果照常落盘，不会浪费已花的调用
+    stopRequested = true;
   },
 }));

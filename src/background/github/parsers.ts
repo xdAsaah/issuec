@@ -9,7 +9,7 @@ import {
   type LinkedPr,
   type SearchHit,
 } from './types';
-import type { IssueKey } from '@shared/types';
+import { RepoIssueSummarySchema, type IssueKey, type RepoIssueSummary } from '@shared/types';
 
 interface GqlComment {
   author?: { login?: string } | null;
@@ -165,4 +165,53 @@ export function parseSearchResponse(res: SearchResponse, excludeNumber: number):
         state: n.state ?? 'UNKNOWN',
       })
     );
+}
+
+// ---------- 仓库 open issue 列表（ADR-055） ----------
+
+export interface RepoOpenIssuesResponse {
+  data?: {
+    repository?: {
+      issues?: {
+        pageInfo?: { hasNextPage?: boolean; endCursor?: string | null } | null;
+        nodes?: ({ number?: number; title?: string; updatedAt?: string } | null)[] | null;
+      } | null;
+    } | null;
+  };
+  errors?: { message?: string }[];
+}
+
+export interface RepoOpenIssuesPage {
+  items: RepoIssueSummary[];
+  hasNextPage: boolean;
+  endCursor: string | null;
+}
+
+/**
+ * 解析一页 open issue 列表。
+ *
+ * 跳过缺 number / title 的节点而非整体抛错：GraphQL 偶尔返回 null 节点
+ * （被删除的 issue 仍在分页结果里），一条坏数据不该让整次概览失败。
+ */
+export function parseRepoOpenIssues(res: RepoOpenIssuesResponse): RepoOpenIssuesPage {
+  const conn = res.data?.repository?.issues;
+  if (!conn) throw new Error('repository or issues not found');
+
+  const items: RepoIssueSummary[] = [];
+  for (const n of conn.nodes ?? []) {
+    if (!n || typeof n.number !== 'number' || typeof n.title !== 'string') continue;
+    items.push(
+      RepoIssueSummarySchema.parse({
+        number: n.number,
+        title: n.title,
+        updatedAt: n.updatedAt ?? '',
+      })
+    );
+  }
+
+  return {
+    items,
+    hasNextPage: Boolean(conn.pageInfo?.hasNextPage),
+    endCursor: conn.pageInfo?.endCursor ?? null,
+  };
 }
