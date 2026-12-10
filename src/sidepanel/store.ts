@@ -89,7 +89,15 @@ interface State {
 
   init: () => Promise<void>;
   refreshIssue: () => Promise<void>;
-  runTriage: () => Promise<void>;
+  /**
+   * 跑一次分诊。
+   *
+   * force=true 时跳过缓存强制重算（ADR-047）。
+   * 此前这个方法从不传 force，导致用户改完 issue、换了模型、或对结论不满意时，
+   * 点任何按钮拿到的都是同一份缓存结果——侧边栏显示的耗时是 0.0s，
+   * 用户却以为「重新分析了」，实际上一个模型请求都没发。
+   */
+  runTriage: (force?: boolean) => Promise<void>;
   /** 等待一个仍在后台运行的任务结束（ADR-014） */
   awaitJob: (key: IssueKey) => Promise<void>;
   saveSettings: (s: Settings) => Promise<void>;
@@ -227,7 +235,7 @@ export const useStore = create<State>((set, get) => ({
     if (issue) void get().runTriage();
   },
 
-  async runTriage() {
+  async runTriage(force = false) {
     const { currentIssue, auth, settings } = get();
     if (!currentIssue) return;
 
@@ -250,7 +258,11 @@ export const useStore = create<State>((set, get) => ({
     set({ phase: 'loading', stage: 'fetching', error: null, elapsedMs: null });
     const t0 = Date.now();
     try {
-      const res = await call({ type: 'TRIAGE_ISSUE', key: currentIssue.key });
+      const res = await call({
+        type: 'TRIAGE_ISSUE',
+        key: currentIssue.key,
+        ...(force ? { force: true } : {}),
+      });
       if (res.type === 'TRIAGE_RESULT') {
         set({ phase: 'ready', card: res.card, stage: null, elapsedMs: Date.now() - t0 });
       }

@@ -131,9 +131,26 @@ export default function App() {
 
           {currentIssue && (
             <div className="card card-muted">
-              <div className="label">当前 issue</div>
-              <div className="title" style={{ margin: 0 }}>
-                {currentIssue.key.owner}/{currentIssue.key.repo}#{currentIssue.key.number}
+              <div className="row" style={{ justifyContent: 'space-between', alignItems: 'center' }}>
+                <div>
+                  <div className="label">当前 issue</div>
+                  <div className="title" style={{ margin: 0 }}>
+                    {currentIssue.key.owner}/{currentIssue.key.repo}#{currentIssue.key.number}
+                  </div>
+                </div>
+                {/* 重新分析（ADR-047）：必须能强制跳过缓存。
+                    此前界面上唯一的按钮是「重新识别当前页面」，它只重读 URL，
+                    命中缓存后直接返回旧卡片——用户看到耗时 0.0s，
+                    以为重新分析了，实际一个模型请求都没发。
+                    issue 内容被编辑过、换了模型、或单纯不认同结论时都需要这个入口。 */}
+                <button
+                  style={{ padding: '4px 10px', fontSize: 12 }}
+                  disabled={phase === 'loading'}
+                  title="忽略缓存，重新拉取 issue 并调用模型分析"
+                  onClick={() => void runTriage(true)}
+                >
+                  {phase === 'loading' ? '分析中…' : '重新分析'}
+                </button>
               </div>
             </div>
           )}

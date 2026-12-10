@@ -26,11 +26,25 @@ export default function DraftPanel({ draft, loading, onGenerate, onInsert, inser
 
   return (
     <div className="card">
-      <div className="row">
+      <div className="row" style={{ justifyContent: 'space-between', alignItems: 'center' }}>
         <div className="label">回复草稿</div>
-        <button onClick={() => onGenerate(false)} disabled={loading}>
-          {loading ? '生成中…' : draft ? '重新生成' : '生成草稿'}
-        </button>
+        <div className="row" style={{ gap: 6 }}>
+          {/* 重新学习语气（ADR-047）：语气画像缓存 7 天，此前没有任何刷新入口，
+              仓库最近换了回复风格也学不到。只在已生成过草稿时出现，避免干扰首次使用。 */}
+          {draft && (
+            <button
+              style={{ padding: '2px 8px', fontSize: 12 }}
+              disabled={loading}
+              title="忽略 7 天缓存，重新采样本仓库的维护者回复来学习语气"
+              onClick={() => onGenerate(true)}
+            >
+              重学语气
+            </button>
+          )}
+          <button onClick={() => onGenerate(false)} disabled={loading}>
+            {loading ? '生成中…' : draft ? '重新生成' : '生成草稿'}
+          </button>
+        </div>
       </div>
 
       {draft && (

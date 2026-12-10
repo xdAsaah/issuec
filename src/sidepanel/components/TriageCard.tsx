@@ -507,7 +507,11 @@ export default function TriageCardView({
 
       <div className="muted" style={{ fontSize: 11 }}>
         由 {card.model.name} 生成 · {new Date(card.generatedAt).toLocaleTimeString()}
-        {typeof elapsedMs === 'number' && elapsedMs > 0 && ` · ${(elapsedMs / 1000).toFixed(1)}s`}
+        {/* 耗时极短说明命中了缓存（ADR-047）：此前只显示 0.0s，用户会以为
+            「刚刚重新分析了，结论还是这样」——实际上一个模型请求都没发。
+            明确标出「缓存」比显示一个误导性的 0.0s 更有用。 */}
+        {typeof elapsedMs === 'number' &&
+          (elapsedMs < 500 ? ' · 缓存结果' : ` · ${(elapsedMs / 1000).toFixed(1)}s`)}
       </div>
       <div className="privacy-note">
         {card.model.provider === 'ollama'
