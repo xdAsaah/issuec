@@ -106,6 +106,15 @@ export default function App() {
     };
   }, [refreshIssue]);
 
+  // 进入仓库概览 tab 时自动识别当前仓库并加载列表（ADR-055）。
+  //
+  // 原实现只在点「加载 open issue」时才解析仓库，导致刚切到 tab 时 repoScope
+  // 还是 null，界面把「还没加载」误报成「当前页面不属于任何 GitHub 仓库」。
+  useEffect(() => {
+    if (tab !== 'repo') return;
+    void loadRepoIssues();
+  }, [tab, loadRepoIssues]);
+
   // 未连接或未配置模型时自动切到设置页，避免用户看到无从下手的报错
   useEffect(() => {
     if (!auth?.connected || !settings?.model) setTab('settings');
@@ -138,7 +147,7 @@ export default function App() {
           progress={scanProgress}
           failed={scanFailed}
           error={repoError}
-          onLoad={() => void loadRepoIssues()}
+          onLoad={() => void loadRepoIssues(true)}
           onStart={() => void startScan()}
           onStop={stopScan}
         />

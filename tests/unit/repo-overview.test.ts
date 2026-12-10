@@ -118,6 +118,45 @@ describe('仓库概览（ADR-055）', () => {
     expect(useStore.getState().repoError).toContain('仓库');
   });
 
+  it('issues 列表页能正确识别仓库（用户实际遇到的场景）', async () => {
+    // 用户报告的原话：「https://github.com/xdAsaah/issuec/issues 显示不属于任何仓库」
+    // 根因不是 URL 解析，而是切到 tab 时没人调用 loadRepoIssues，repoScope 还是 null。
+    activeTabUrl = 'https://github.com/xdAsaah/issuec/issues';
+    totalIssues = 3;
+    const { useStore } = await import('../../src/sidepanel/store');
+    await useStore.getState().loadRepoIssues();
+
+    const s = useStore.getState();
+    expect(s.repoScope).toEqual({ owner: 'xdAsaah', repo: 'issuec' });
+    expect(s.repoError).toBeNull();
+    expect(s.repoIssues.length).toBe(3);
+  });
+
+  it('issue 详情页也能识别所属仓库（概览应能从详情页进入）', async () => {
+    activeTabUrl = 'https://github.com/xdAsaah/issuec/issues/10';
+    totalIssues = 2;
+    const { useStore } = await import('../../src/sidepanel/store');
+    await useStore.getState().loadRepoIssues();
+
+    expect(useStore.getState().repoScope).toEqual({ owner: 'xdAsaah', repo: 'issuec' });
+  });
+
+  it('同一仓库重复进入不重复拉取，force 才重新拉', async () => {
+    activeTabUrl = 'https://github.com/o/r/issues';
+    totalIssues = 3;
+    const { useStore } = await import('../../src/sidepanel/store');
+    await useStore.getState().loadRepoIssues();
+    const first = useStore.getState().repoIssues;
+
+    // 切走再切回：不应重新拉（引用相同）
+    await useStore.getState().loadRepoIssues();
+    expect(useStore.getState().repoIssues).toBe(first);
+
+    // 点「刷新列表」才重新拉
+    await useStore.getState().loadRepoIssues(true);
+    expect(useStore.getState().repoIssues.length).toBe(3);
+  });
+
   it('分页拉取会拉满上限，而不是只拿第一页', async () => {
     totalIssues = 120; // 超过默认上限 100
     const { useStore } = await import('../../src/sidepanel/store');

@@ -1788,4 +1788,35 @@ ready → executing(confirm dialog) → ready(回执)
   分页拉满上限而非只拿第一页 / 扫描逐条回填且进度推进 / 中止后不再发请求且结果保留；
   `tests/unit/github-parsers.test.ts` 新增 `parseRepoOpenIssues` 四条。
 
+### ADR-056 概览页「还没加载」被误报成「不在仓库页」
+
+- **触发**：用户实测 `https://github.com/xdAsaah/issuec/issues` 打开仓库概览，
+  显示「当前页面不属于任何 GitHub 仓库」。用户直接质问「你自己验证过没啊」。
+- **根因**：`repoScope` 只在点击「加载 open issue」时才被赋值。
+  切到 tab 的那一刻它还是初始 `null`，而 `RepoOverview` 把 `scope === null`
+  一律解释成「不属于任何仓库」——**把「还没加载」和「不是仓库页」混为一谈**。
+- **为什么上一轮没发现（关键教训）**：
+  ADR-055 只验证了后台 GraphQL 查询（真跑 `gh auth token`，两仓库正常），
+  又补了 store 层单测（直接调 `loadRepoIssues`，全部通过）。
+  但**用户走的是 UI 路径**：点 tab → 组件渲染 → 此时没人调用 `loadRepoIssues`。
+  store 单测绕过了这一层，所以全绿而功能是死的。
+  **测试覆盖了实现，没覆盖用户的进入路径。**
+- **决策**：
+  1. 进入 tab 时自动识别仓库并加载列表（`useEffect` 依赖 tab），
+     不再要求用户先点一次按钮。
+  2. `RepoOverview` 在 `scope === null` 时区分两种情况：
+     有 `error` 才显示「不属于任何仓库」，否则显示「正在识别当前仓库…」。
+     **不能用一个 null 表达两种语义。**
+  3. `loadRepoIssues(force)`：同仓库已加载则复用，只有点「刷新列表」才重新拉。
+- **补的测试（这次测到用户路径）**：
+  `tests/unit/repo-overview-ui.test.ts` 用 jsdom 真实渲染 `<App />`、
+  真实点击「仓库概览」按钮，断言页面**不出现**「不属于任何 GitHub 仓库」且**出现** issue 列表。
+  并做了反向验证：临时注释掉 `useEffect` 里的加载调用，测试立刻失败——
+  确认这个测试真的能抓住原 bug，而不是恰好通过。
+- **教训**：**验证要覆盖用户的进入路径，不是覆盖自己的实现**。
+  「后台能查通」+「store 方法能跑通」不等于「用户点得到」。
+  凡是新增一个入口（tab / 按钮 / 页面），最低验证标准是
+  **从零渲染并执行用户的第一步操作**，而不是直接调用底层方法。
+
+
 

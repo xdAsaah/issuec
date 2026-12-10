@@ -62,9 +62,13 @@ export default function RepoOverview({
   onStop,
 }: Props) {
   if (!scope) {
+    // 区分「还在识别」与「确实不是仓库页」：
+    // 前者不该报错，否则用户刚切到 tab 就看到一句误导性的提示。
     return (
       <div className="card card-muted">
-        <div className="muted">当前页面不属于任何 GitHub 仓库，请先打开仓库页面。</div>
+        <div className="muted">
+          {error ?? '正在识别当前仓库…'}
+        </div>
       </div>
     );
   }

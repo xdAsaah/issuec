@@ -178,8 +178,8 @@ interface State {
   dismissSuggestion: (kind: SuggestedAction['kind'], value: string) => Promise<void>;
 
   // ---------- 仓库概览（ADR-055） ----------
-  /** 拉取仓库 open issue 列表（不分析） */
-  loadRepoIssues: () => Promise<void>;
+  /** 拉取仓库 open issue 列表（不分析）；force=true 时忽略已加载结果重新拉 */
+  loadRepoIssues: (force?: boolean) => Promise<void>;
   /** 扫描：逐条分析 repoIssues，带并发上限、进度与中止 */
   startScan: () => Promise<void>;
   /** 中止正在进行的扫描：当前批次跑完即停，已完成的结果保留 */
@@ -587,7 +587,7 @@ export const useStore = create<State>((set, get) => ({
 
   // ---------- 仓库概览（ADR-055） ----------
 
-  async loadRepoIssues() {
+  async loadRepoIssues(force = false) {
     const scope = await repoFromActiveTab();
     if (!scope) {
       set({
@@ -596,6 +596,21 @@ export const useStore = create<State>((set, get) => ({
         repoCards: {},
         repoError: '当前页面不属于任何 GitHub 仓库，请先打开仓库页面',
       });
+      return;
+    }
+
+    // 同一个仓库已加载过就不重复拉取（切 tab 回来时直接复用）。
+    // 用户点「刷新列表」时传 force=true 才会重新拉。
+    const prev = get();
+    if (
+      !force &&
+      prev.repoScope &&
+      prev.repoScope.owner === scope.owner &&
+      prev.repoScope.repo === scope.repo &&
+      prev.repoIssues.length > 0
+    ) {
+      // 仍要保证 scope 是最新的（用户可能从别的仓库切回来）
+      set({ repoScope: scope, repoError: null });
       return;
     }
 
