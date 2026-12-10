@@ -2,6 +2,7 @@
 import { create } from 'zustand';
 
 import { parseIssueFromUrl } from '@shared/issue-url';
+import { issueKeyToString } from '@shared/types';
 import type {
   AuthStatus,
   CommentDraft,
@@ -32,34 +33,47 @@ interface UndoToast {
 }
 
 /**
- * 兜底：直接从当前标签页 URL 解析 issue（ADR-022）。
+ * 当前活动标签页的识别结果（ADR-054）。
  *
- * 正常路径是 content script 上报 SET_CURRENT_ISSUE。但 content script 可能
- * 未注入（扩展刚重载、页面在注入前就打开了、构建产物被替换），此时侧边栏
- * 会永远停在「请打开一条 issue」——用户无法自救。
- *
- * 这里用 tabs.query 读 URL 作为第二条路。需要 `tabs` 权限才能读到 url 字段，
- * 但我们在 manifest 里已有 host_permissions 覆盖 github.com，可读。
+ * 必须区分三种情况，否则「切到非 issue 页」会被错误地回落到上一条落盘值：
+ * - found：标签页就是一条 issue，以它为准
+ * - not-issue：标签页可读但明确不是 issue 详情页（列表页 / PR 页）→ 应清空
+ * - unknown：读不到标签页（权限异常、chrome.tabs 不可用）→ 才允许回落落盘值
  */
-async function issueFromActiveTab(): Promise<CurrentIssue | null> {
+type TabIssueLookup =
+  | { kind: 'found'; issue: CurrentIssue }
+  | { kind: 'not-issue' }
+  | { kind: 'unknown' };
+
+/**
+ * 读当前活动标签页 URL 识别 issue（ADR-022 / ADR-054）。
+ *
+ * 这是**权威来源**：用户看到的是哪个页面，侧边栏就该分析哪一条。
+ * 落盘值只反映 content script 最后一次上报，会滞后。
+ */
+async function lookupActiveTabIssue(): Promise<TabIssueLookup> {
+  let tabs: chrome.tabs.Tab[];
   try {
-    const tabs = await chrome.tabs.query({ active: true, currentWindow: true });
-    const tab = tabs[0];
-    if (!tab?.url) return null;
+    tabs = await chrome.tabs.query({ active: true, currentWindow: true });
+  } catch {
+    return { kind: 'unknown' };
+  }
+  const url = tabs[0]?.url;
+  if (!url) return { kind: 'unknown' };
 
-    const key = parseIssueFromUrl(tab.url);
-    if (!key) return null;
+  const key = parseIssueFromUrl(url);
+  if (!key) return { kind: 'not-issue' };
 
-    return {
+  return {
+    kind: 'found',
+    issue: {
       key,
       // 标题此时拿不到（DOM 在页面侧），先留空，卡片返回后会显示真实标题
       title: '',
-      url: tab.url.split('#')[0] ?? tab.url,
+      url: url.split('#')[0] ?? url,
       detectedAt: Date.now(),
-    };
-  } catch {
-    return null;
-  }
+    },
+  };
 }
 
 interface State {
@@ -88,7 +102,13 @@ interface State {
   insertResult: string | null;
 
   init: () => Promise<void>;
-  refreshIssue: () => Promise<void>;
+  /**
+   * 重新识别当前页面的 issue。
+   *
+   * hint 是 content script 上报的 issue（带页面标题）。只在它确实是当前活动页时采用，
+   * 否则会被后台标签页的上报带偏（ADR-054）。
+   */
+  refreshIssue: (hint?: CurrentIssue | null) => Promise<void>;
   /**
    * 跑一次分诊。
    *
@@ -138,8 +158,11 @@ export const useStore = create<State>((set, get) => ({
   async init() {
     subscribe((res) => {
       if (res.type === 'CURRENT_ISSUE') {
-        set({ currentIssue: res.issue, card: null, phase: 'idle', error: null });
-        if (res.issue) void get().runTriage();
+        // 后台标签页的 content script 也会上报（ADR-054）。
+        // 若直接采用，用户在当前页看 #2、后台标签页里的 #1 一导航，
+        // 侧边栏就被拉回 #1——正是「永远只显示第一个 issue」的成因之一。
+        // 因此把上报值当 hint，交给 refreshIssue 用活动标签页校验。
+        void get().refreshIssue(res.issue);
       }
       if (res.type === 'TRIAGE_PROGRESS') {
         set({ stage: res.stage, phase: 'loading' });
@@ -152,28 +175,33 @@ export const useStore = create<State>((set, get) => ({
       call({ type: 'GET_CURRENT_ISSUE' }),
     ]);
 
-    const currentIssue = issueRes.type === 'CURRENT_ISSUE' ? issueRes.issue : null;
+    const storedIssue = issueRes.type === 'CURRENT_ISSUE' ? issueRes.issue : null;
+
+    // 优先用「当前活动标签页」识别，落盘值只作兜底（ADR-054）。
+    // 与 refreshIssue 同一个理由：落盘的是 content script 最后一次上报，
+    // 用户已经在看别的 issue 时它还是旧的，会让侧边栏永远停在第一条。
+    const lookup = await lookupActiveTabIssue();
+    const currentIssue =
+      lookup.kind === 'found' ? lookup.issue : lookup.kind === 'unknown' ? storedIssue : null;
+
     set({
       settings: settingsRes.type === 'SETTINGS' ? settingsRes.settings : null,
       auth: authRes.type === 'AUTH_STATUS' ? authRes.status : null,
       currentIssue,
     });
 
-    // content script 未上报时走兜底，避免侧边栏永远空白（ADR-022）
-    const issue = currentIssue ?? (await issueFromActiveTab());
-    if (!issue) return;
-    if (!currentIssue) set({ currentIssue: issue });
+    if (!currentIssue) return;
 
     // 先查任务状态再决定动作（ADR-014）。
     // 侧边栏可能在 SW 被终止后重新打开，此时必须知道「上次那次分诊怎么样了」，
     // 而不是盲目重发一次（可能重复计费）或永远停在 loading。
-    const jobRes = await call({ type: 'GET_JOB_STATUS', key: issue.key });
+    const jobRes = await call({ type: 'GET_JOB_STATUS', key: currentIssue.key });
     const job = jobRes.type === 'JOB_STATUS' ? jobRes.job : null;
 
     if (job?.status === 'running') {
       set({ phase: 'loading', stage: job.stage });
       // 任务仍在跑：轮询等待结果，而不是重发
-      void get().awaitJob(issue.key);
+      void get().awaitJob(currentIssue.key);
       return;
     }
 
@@ -224,12 +252,33 @@ export const useStore = create<State>((set, get) => ({
     });
   },
 
-  async refreshIssue() {
-    const res = await call({ type: 'GET_CURRENT_ISSUE' });
-    let issue = res.type === 'CURRENT_ISSUE' ? res.issue : null;
+  async refreshIssue(hint?: CurrentIssue | null) {
+    // 标签页 URL 是唯一权威来源（ADR-054）。
+    const lookup = await lookupActiveTabIssue();
+    let issue: CurrentIssue | null = null;
 
-    // 同样走兜底：content script 未注入时靠标签页 URL 识别（ADR-022）
-    if (!issue) issue = await issueFromActiveTab();
+    if (lookup.kind === 'found') {
+      // content script 上报的正好是当前活动页时优先用它——它带页面标题，
+      // 能让侧边栏在卡片返回前就显示正确标题（从 URL 拿不到标题）。
+      issue =
+        hint && issueKeyToString(hint.key) === issueKeyToString(lookup.issue.key)
+          ? hint
+          : lookup.issue;
+    } else if (lookup.kind === 'unknown') {
+      // 只有「读不到标签页」才回落到落盘值 / 上报值；
+      // 明确不是 issue 页（列表页 / PR 页）必须清空，不能继续显示上一条。
+      issue = hint ?? null;
+      if (!issue) {
+        const res = await call({ type: 'GET_CURRENT_ISSUE' });
+        issue = res.type === 'CURRENT_ISSUE' ? res.issue : null;
+      }
+    }
+
+    // 同一条 issue 不重置状态：避免每次 tabs.onUpdated 都清空卡片重新转圈
+    const prev = get().currentIssue;
+    if (prev && issue && issueKeyToString(prev.key) === issueKeyToString(issue.key)) {
+      return;
+    }
 
     set({ currentIssue: issue, card: null, phase: 'idle', error: null });
     if (issue) void get().runTriage();
@@ -238,6 +287,7 @@ export const useStore = create<State>((set, get) => ({
   async runTriage(force = false) {
     const { currentIssue, auth, settings } = get();
     if (!currentIssue) return;
+    const requestedId = issueKeyToString(currentIssue.key);
 
     // 前置条件不满足时给出明确引导，而不是发请求再报错
     if (!auth?.connected) {
@@ -264,9 +314,18 @@ export const useStore = create<State>((set, get) => ({
         ...(force ? { force: true } : {}),
       });
       if (res.type === 'TRIAGE_RESULT') {
+        // 结果可能属于已经切走的那条 issue（ADR-054）。
+        // 慢请求返回时用户可能已经打开别的 issue，直接 set 会把新卡片覆盖成旧的——
+        // 表现就是「点了别的 issue，看到的还是第一条」。丢弃过期结果即可，
+        // 新 issue 自己那次请求会正常落盘。
+        const now = get().currentIssue;
+        if (!now || issueKeyToString(now.key) !== requestedId) return;
         set({ phase: 'ready', card: res.card, stage: null, elapsedMs: Date.now() - t0 });
       }
     } catch (e) {
+      // 同上：失败也可能来自已经切走的那条 issue，不能把新页面的状态改成 error
+      const now = get().currentIssue;
+      if (!now || issueKeyToString(now.key) !== requestedId) return;
       const err =
         e instanceof ApiError
           ? { code: e.code, message: e.message, retryable: e.retryable }
