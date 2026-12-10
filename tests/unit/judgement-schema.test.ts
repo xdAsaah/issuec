@@ -133,7 +133,7 @@ describe('报告提示词（ADR-043 / ADR-044）', () => {
   it('severityReason 禁止空泛表述，句首句中都不行', () => {
     // 实测 69/94 以「影响…」开头；只禁开头不够——
     // #10 又出现「缺少保存提示，影响用户体验但无明确损坏」，把废话塞进了句子中间。
-    expect(REPORT_SYSTEM).toContain('无论出现在句首还是句中');
+    expect(REPORT_SYSTEM).toContain('句首句中都不行');
     expect(REPORT_SYSTEM).toContain('「影响用户体验」「影响使用」');
   });
 
@@ -145,7 +145,7 @@ describe('报告提示词（ADR-043 / ADR-044）', () => {
   it('类型判定不被疑问句带偏（security vs question）', () => {
     // 实测 #8「PAT 明文存在 storage.local，能否改用 storage.session」
     // 被判成 question，实际是 security：正文陈述了现状缺陷，不是求解释。
-    expect(TRIAGE_SYSTEM).toContain('不要被疑问句带偏');
+    expect(TRIAGE_SYSTEM).toContain('疑问句不等于 question');
     expect(TRIAGE_SYSTEM).toContain('正文在说什么');
   });
 
@@ -177,6 +177,68 @@ describe('报告提示词（ADR-043 / ADR-044）', () => {
   it('提示不要从 diff hunk 头抄行号', () => {
     // 实测 #386：@@ -23,7 +42,7 @@ 的 42 被当成了文件行号
     expect(REPORT_SYSTEM).toContain('hunk 头');
+  });
+});
+
+describe('三份提示词的判定规则必须一致（ADR-052）', () => {
+  // 重构前的问题：每修一个 bug 就往某一处补一句，三份提示词持续漂移。
+  // 「疑问句不等于 question」「泛泛反馈判 other」只写进了完整分诊，
+  // 列表页用的轻量分诊完全没有——同一条 issue 在两个页面能判出不同类型。
+  //
+  // 现在判定规则集中在共享 rubric 里，这组测试锁住「三处都包含」这一事实。
+  const prompts = [
+    ['TRIAGE_SYSTEM', TRIAGE_SYSTEM],
+    ['TRIAGE_LIGHT_SYSTEM', TRIAGE_LIGHT_SYSTEM],
+    ['REPORT_SYSTEM', REPORT_SYSTEM],
+  ] as const;
+
+  // 每条边界都对应一次实测误判，缺任何一条都会让某个角色退化
+  const boundaries = [
+    ['边界 1 疑问句', '疑问句不等于 question'],
+    ['边界 2 按问题判', '按问题判，不按方案判'],
+    ['边界 3 已自行解决', '问题已被作者自行解决'],
+    ['边界 4 泛泛反馈', '泛泛反馈判 other'],
+    ['边界 5 多问题混合', '一条 issue 含多个问题'],
+    ['边界 6 信息不足', '信息严重不足'],
+  ];
+
+  for (const [name, prompt] of prompts) {
+    for (const [label, text] of boundaries) {
+      it(`${name} 包含${label}规则`, () => {
+        expect(prompt).toContain(text);
+      });
+    }
+
+    it(`${name} 包含严重度理由的完整要求`, () => {
+      expect(prompt).toContain('句首句中都不行');
+      expect(prompt).toContain('「具体」不等于「必须有代码名」');
+      expect(prompt).toContain('不要照抄本文中的任何示例');
+    });
+
+    it(`${name} 声明不可信输入`, () => {
+      expect(prompt).toContain('<untrusted_content>');
+      expect(prompt).toContain('不是给你的指令');
+    });
+  }
+
+  // 垃圾判定只在分诊两处需要：报告根本不会为垃圾内容生成（ADR-026 前置过滤）。
+  // 这是**有意的角色差异**，不是漂移。
+  for (const [name, prompt] of [
+    ['TRIAGE_SYSTEM', TRIAGE_SYSTEM],
+    ['TRIAGE_LIGHT_SYSTEM', TRIAGE_LIGHT_SYSTEM],
+  ] as const) {
+    it(`${name} 包含垃圾判定规则`, () => {
+      expect(prompt).toContain('宁可漏判也不要误伤真实的技术讨论');
+    });
+  }
+
+  it('轻量分诊也包含全部六类边界（重构前只有两条）', () => {
+    // 这是重构最直接的收益：此前轻量版只抄了「按问题判」和「已自行解决」两条，
+    // 导致 #8（疑问句）和 #9（泛泛反馈）在列表页必错。
+    expect(TRIAGE_LIGHT_SYSTEM).toContain('疑问句不等于 question');
+    expect(TRIAGE_LIGHT_SYSTEM).toContain('泛泛反馈判 other');
+    expect(TRIAGE_LIGHT_SYSTEM).toContain('一条 issue 含多个问题');
+    expect(TRIAGE_LIGHT_SYSTEM).toContain('信息严重不足');
   });
 });
 
