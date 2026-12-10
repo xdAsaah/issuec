@@ -441,8 +441,16 @@ export const useStore = create<State>((set, get) => ({
           ? '已填入评论框，请检查后自行点击发送'
           : '未找到评论框，请确认页面已加载完成',
       });
-    } catch {
-      set({ insertResult: '无法连接到页面，请刷新 GitHub 页面后重试' });
+    } catch (e) {
+      // 区分「扩展被重载」与「页面连不上」（ADR-048）：
+      // 前者用户关掉重开侧边栏即可，后者要刷新页面，指引完全不同。
+      const invalidated =
+        e instanceof Error && /context invalidated|message port closed/i.test(e.message);
+      set({
+        insertResult: invalidated
+          ? '扩展已重新加载，请关闭侧边栏后重新打开'
+          : '无法连接到页面，请刷新 GitHub 页面后重试',
+      });
     }
   },
 

@@ -14,6 +14,8 @@ const sent: unknown[] = [];
 function installChromeStub(): void {
   (globalThis as unknown as { chrome: unknown }).chrome = {
     runtime: {
+      // ADR-048：真实环境一定有 runtime.id，缺了会被当成「扩展已重载」
+      id: 'test-extension-id',
       sendMessage: (req: unknown, cb: (res: unknown) => void) => {
         sent.push(req);
         // 回一个合法的 TRIAGE_RESULT，让 runTriage 走完正常分支

@@ -65,11 +65,23 @@ function buildCurrentIssue(): CurrentIssue | null {
 }
 
 function report(): void {
+  // 僵尸脚本不再上报（ADR-048）
+  if (!isExtensionAlive()) {
+    shutdown();
+    return;
+  }
   const issue = buildCurrentIssue();
   if (!issue) return;
-  chrome.runtime.sendMessage({ type: 'SET_CURRENT_ISSUE', issue }).catch(() => {
-    // background 未就绪时忽略，下一轮导航会重试
-  });
+  try {
+    chrome.runtime.sendMessage({ type: 'SET_CURRENT_ISSUE', issue }).catch(() => {
+      // background 未就绪时忽略，下一轮导航会重试。
+      // 注意：context invalidated 时 .catch 仍会被触发，但此时 isExtensionAlive
+      // 已经为 false，后续调用都会被 sendRequest 拦掉，不会再刷屏。
+    });
+  } catch {
+    // 上下文恰好在这一刻失效，静默处理
+    shutdown();
+  }
 }
 
 // ---------- 列表页信号灯 ----------
@@ -122,11 +134,80 @@ function hideSignal(key: IssueKey): void {
   }
 }
 
+/**
+ * 扩展上下文是否仍然有效（ADR-048）。
+ *
+ * 必须存在的原因：用户在 chrome://extensions 点「重新加载扩展」时，
+ * **已经注入到 GitHub 页面里的旧 content script 不会消失**。
+ * 它变成一个僵尸脚本：setInterval 还在每 800ms 检查 URL，
+ * MutationObserver 还在监听 DOM，但 `chrome.runtime` 已经失效。
+ * 每次触发都会抛：
+ *   Uncaught Error: Extension context invalidated.
+ *
+ * 判定依据：扩展被卸载/重载后，`chrome.runtime.id` 变为 undefined。
+ * 这是官方文档推荐的做法，比自己 try/catch 探测更早、更便宜。
+ */
+function isExtensionAlive(): boolean {
+  try {
+    return Boolean(chrome.runtime?.id);
+  } catch {
+    // 极端情况下访问 chrome 对象本身就会抛（上下文已彻底销毁）
+    return false;
+  }
+}
+
+/**
+ * 停掉本脚本的所有后台活动（ADR-048）。
+ *
+ * 上下文失效后必须主动自我清理，否则旧脚本会一直「活着」并持续报错：
+ * 1. 停掉 setInterval（URL 轮询）
+ * 2. 断开 MutationObserver（DOM 监听）
+ * 3. 清掉页面上由旧脚本注入的徽标与摘要条——它们绑定的事件处理器
+ *    指向已失效的上下文，用户点了没有任何反应，比不显示更糟。
+ *
+ * 注意：这里**不能**调 chrome.* API（已失效），只能用纯 DOM 操作。
+ */
+function shutdown(): void {
+  if (shutDown) return;
+  shutDown = true;
+  if (navTimer !== null) {
+    clearInterval(navTimer);
+    navTimer = null;
+  }
+  if (scanTimer !== null) {
+    clearTimeout(scanTimer);
+    scanTimer = null;
+  }
+  domObserver?.disconnect();
+  domObserver = null;
+  clearSignals(document);
+  clearListSummary(document);
+  rowByKey.clear();
+  cardByKey.clear();
+}
+
+/** 已执行过自我清理，避免重复操作 DOM */
+let shutDown = false;
+
+/** URL 轮询定时器句柄，供 shutdown 清理 */
+let navTimer: ReturnType<typeof setInterval> | null = null;
+/** DOM 监听器句柄，供 shutdown 断开 */
+let domObserver: MutationObserver | null = null;
+
 function sendRequest(req: Request): Promise<Response | null> {
+  // 僵尸脚本：上下文已失效，直接返回 null，不发请求也不报错（ADR-048）。
+  // 否则每次 DOM 抖动都会在控制台刷一条 Extension context invalidated。
+  if (!isExtensionAlive()) {
+    shutdown();
+    return Promise.resolve(null);
+  }
+
   return new Promise((resolve) => {
     chrome.runtime.sendMessage(req, (raw: unknown) => {
       // 后台未响应时返回 null，由调用方静默跳过
+      // lastError 在上下文失效时也会被设置，同样走静默路径
       if (chrome.runtime.lastError) {
+        if (!isExtensionAlive()) shutdown();
         resolve(null);
         return;
       }
@@ -139,6 +220,7 @@ function sendRequest(req: Request): Promise<Response | null> {
 /** 单条 issue 的按需分析：点击「分析」后走一次完整分诊 */
 async function analyzeOne(key: IssueKey): Promise<void> {
   const res = await sendRequest({ type: 'TRIAGE_ISSUE', key });
+  if (shutDown) return;
   const row = rowByKey.get(issueKeyToString(key))?.element;
   if (!row?.isConnected) return;
 
@@ -163,6 +245,10 @@ function refreshSummary(): void {
 }
 
 async function scanList(): Promise<void> {
+  if (shutDown || !isExtensionAlive()) {
+    shutdown();
+    return;
+  }
   const repo = parseRepoFromUrl(location.href);
 
   // 非列表页（详情页 / 仓库首页）：只在「刚从列表页离开」时清理一次，
@@ -254,9 +340,19 @@ async function scanList(): Promise<void> {
  * 节流保证最迟 delay 后一定执行一次。
  */
 function scheduleScan(delay = 400): void {
+  // 已失效就不再排队（ADR-048）
+  if (shutDown || !isExtensionAlive()) {
+    shutdown();
+    return;
+  }
   if (scanTimer) return;
   scanTimer = setTimeout(() => {
     scanTimer = null;
+    // 定时器回调里再确认一次：排队期间用户可能刚好重载了扩展
+    if (!isExtensionAlive()) {
+      shutdown();
+      return;
+    }
     void scanList();
   }, delay);
 }
@@ -298,6 +394,12 @@ let lastUrl = location.href;
 
 function watchNavigation(): void {
   const check = () => {
+    // 僵尸脚本：上下文失效后停止一切轮询（ADR-048）。
+    // 这个 check 由 setInterval 每 800ms 触发一次，是「报错刷屏」的主要来源。
+    if (!isExtensionAlive()) {
+      shutdown();
+      return;
+    }
     if (location.href === lastUrl) return;
     lastUrl = location.href;
     report();
@@ -305,18 +407,34 @@ function watchNavigation(): void {
     scheduleScan(500);
   };
   window.addEventListener('popstate', check);
-  setInterval(check, 800);
+  navTimer = setInterval(check, 800);
 
   // 首次进入时 DOM 可能未渲染完，短暂等待后再读标题 / 扫描列表
   setTimeout(() => {
+    if (!isExtensionAlive()) {
+      shutdown();
+      return;
+    }
     report();
     void scanList();
   }, 300);
   // 列表行通常晚于脚本注入才渲染，补一次兜底扫描
-  setTimeout(() => void scanList(), 1500);
+  setTimeout(() => {
+    if (!isExtensionAlive()) {
+      shutdown();
+      return;
+    }
+    void scanList();
+  }, 1500);
 }
 
 chrome.runtime.onMessage.addListener((message, _sender, sendResponse) => {
+  // 僵尸脚本不该再响应任何消息（ADR-048）
+  if (!isExtensionAlive()) {
+    shutdown();
+    return false;
+  }
+
   if (message?.type === 'INSERT_DRAFT' && typeof message.body === 'string') {
     const ok = insertDraftIntoCommentBox(message.body);
     sendResponse({ type: 'DRAFT_INSERTED', ok });
@@ -352,13 +470,23 @@ chrome.runtime.onMessage.addListener((message, _sender, sendResponse) => {
 });
 
 // 列表行由 GitHub 异步渲染，监听 DOM 变化以覆盖翻页与增量加载
-new MutationObserver(() => scheduleScan()).observe(document.body, {
-  childList: true,
-  subtree: true,
+domObserver = new MutationObserver(() => {
+  // 僵尸脚本的 MutationObserver 会在每次 GitHub DOM 变化时触发，
+  // 是「报错刷屏」的另一个主要来源（ADR-048）。
+  if (!isExtensionAlive()) {
+    shutdown();
+    return;
+  }
+  scheduleScan();
 });
+domObserver.observe(document.body, { childList: true, subtree: true });
 
 // 用户在侧边栏改了设置（模型 / 模式）后重新扫描，否则要刷新页面才生效
 chrome.storage.onChanged.addListener((changes, area) => {
+  if (!isExtensionAlive()) {
+    shutdown();
+    return;
+  }
   if (area !== 'local' || !changes.settings) return;
   lastSignature = '';
   scheduleScan(300);

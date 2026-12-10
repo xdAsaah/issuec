@@ -21,6 +21,9 @@ describe('content script 上报当前 issue', () => {
     const captured: Captured[] = [];
     vi.stubGlobal('chrome', {
       runtime: {
+        // 真实 content script 一定有 runtime.id；ADR-048 用它判断上下文是否存活，
+        // 缺了会被当成「扩展已重载」而提前 shutdown，上报就不会发生。
+        id: 'test-extension-id',
         sendMessage: (msg: unknown, cb?: (r: unknown) => void) => {
           captured.push({ message: msg });
           if (typeof cb === 'function') cb({ type: 'OK' });
@@ -58,6 +61,7 @@ describe('content script 上报当前 issue', () => {
     const captured: Captured[] = [];
     vi.stubGlobal('chrome', {
       runtime: {
+        id: 'test-extension-id',
         sendMessage: (msg: unknown, cb?: (r: unknown) => void) => {
           captured.push({ message: msg });
           if (typeof cb === 'function') cb({ type: 'OK' });
@@ -74,5 +78,35 @@ describe('content script 上报当前 issue', () => {
       (c) => (c.message as { type?: string }).type === 'SET_CURRENT_ISSUE'
     );
     expect(report).toBeUndefined();
+  });
+
+  // ADR-048 回归：扩展重载后，页面里的旧 content script 会变成僵尸脚本。
+  // 原实现没有存活检查，setInterval / MutationObserver 每次触发都会抛
+  //   Uncaught Error: Extension context invalidated.
+  it('上下文已失效时不上报、不抛错（僵尸脚本自我保护）', async () => {
+    vi.resetModules();
+    window.history.replaceState({}, '', '/xdAsaah/issuec/issues/1');
+    document.title = '标题 · Issue #1 · xdAsaah/issuec';
+    document.body.innerHTML = '<h1 data-testid="issue-title">标题</h1>';
+
+    const captured: Captured[] = [];
+    vi.stubGlobal('chrome', {
+      runtime: {
+        // 扩展被卸载/重载后 runtime.id 变 undefined
+        id: undefined,
+        sendMessage: (msg: unknown) => {
+          captured.push({ message: msg });
+          return Promise.resolve({ type: 'OK' });
+        },
+        onMessage: { addListener: () => {} },
+      },
+      storage: { onChanged: { addListener: () => {} } },
+    });
+
+    // 不应抛错
+    await expect(import('../../src/content/index')).resolves.toBeDefined();
+
+    // 也不应尝试发消息
+    expect(captured).toHaveLength(0);
   });
 });

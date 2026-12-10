@@ -1497,3 +1497,46 @@ ready → executing(confirm dialog) → ready(回执)
   但调用方不传，整条链路就是死的——而且没有任何报错，测试也不会失败，
   因为每一层单独看都是对的。这类缺陷只能靠**端到端实测**或**从 UI 反推调用链**发现。
   另一个教训是**默认值要能自我解释**：0.0s 是合法数字，但它传达的信息是错的。
+
+### ADR-048 重载扩展后页面残留僵尸脚本，控制台持续报 context invalidated
+
+- **触发**：用户反馈「插件怎么显示有问题」，控制台出现：
+  ```
+  Failed to load the script unexpectedly
+  Uncaught Error: Extension context invalidated.
+  Uncaught (in promise) Error: Extension context invalidated.
+  ```
+- **根因（两个独立问题，都与业务逻辑无关）**：
+  1. **僵尸 content script**：在 `chrome://extensions` 点「重新加载扩展」时，
+     已经注入到 GitHub 页面里的旧 content script **不会消失**。它继续运行：
+     `setInterval` 每 800ms 检查 URL、`MutationObserver` 监听整个 DOM、
+     `chrome.storage.onChanged` 还在监听——但 `chrome.runtime` 已经失效。
+     每次触发都抛 `Extension context invalidated`。
+     **全代码库此前没有任何存活检查**，这个问题从第一版就存在，只有重载扩展才会暴露。
+  2. **哈希文件名**：CRXJS 把 content script 拆成 loader + 动态 import 的 chunk，
+     loader 里硬编码了带哈希的 chunk 名（`assets/index.ts-DWzTZMdi.js`）。
+     每次重新构建哈希都变，而**旧页面里的旧 loader 还在**，它去 import
+     一个已被删除的文件 → `Failed to load the script unexpectedly`。
+- **决策**：
+  1. content script 增加 `isExtensionAlive()`（检查 `chrome.runtime.id`），
+     在 8 个入口处调用：`report` / `sendRequest` / `scanList` / `scheduleScan` /
+     `analyzeOne` / `watchNavigation` / `onMessage` / `MutationObserver` / `storage.onChanged`。
+  2. 失效时执行 `shutdown()` 自我清理：停 `setInterval`、`clearTimeout`、
+     断开 `MutationObserver`、**清掉页面上旧脚本注入的徽标与摘要条**。
+     最后一条尤其重要——那些徽标绑定的事件处理器指向已失效的上下文，
+     用户点了没反应，比不显示更糟。
+  3. 侧边栏同样会变成僵尸页面，`api.send()` 与 `subscribe()` 加存活检查，
+     错误文案从原始的 `Extension context invalidated.` 改为
+     「扩展已重新加载，请关闭侧边栏后重新打开」——这是用户唯一能做的操作。
+  4. `vite.config.ts` 固定产物文件名（`entryFileNames` / `chunkFileNames` 去掉哈希），
+     旧 loader 重载后仍能找到目标文件。
+- **验证**：新增 `content-report.test.ts` 的僵尸脚本用例（`runtime.id = undefined`
+  时不发消息、不抛错）。构建产物确认：loader 引用 `assets/index2.ts.js`（无哈希），
+  且 `isExtensionAlive` 编译后存在于 8 处调用点。
+- **未能验证的部分**：当前环境是 Electron 内置浏览器，**不支持加载 Chrome 扩展**，
+  因此无法端到端确认控制台报错消失。已通过产物结构与单测间接确认，但真实浏览器验证需用户操作。
+- **教训**：**MV3 扩展必须假定自己随时会被卸载**。content script 和侧边栏都是长生命周期对象，
+  扩展本体却可能瞬间消失。任何 `setInterval` / `MutationObserver` / 事件监听都必须
+  在回调里检查上下文存活，否则就是一颗定时炸弹——而且只在开发时（频繁重载）炸得最凶。
+  另一个教训：**构建产物的文件名稳定性也是功能的一部分**，带哈希的动态 import
+  在「页面不刷新」的场景下必然失效。
