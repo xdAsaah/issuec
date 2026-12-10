@@ -306,6 +306,28 @@ describe('isVagueReason（ADR-051）', () => {
   it('短且无空泛短语 → 不空泛（可能是诚实的「不重要」）', () => {
     expect(isVagueReason('纯建议类')).toBe(false);
   });
+
+  // ADR-053：提示词里的类别词被模型当答案抄了回来。
+  // 实测「具体界面操作后无反馈，用户无法确认操作结果」——「具体界面」不是任何界面。
+  it('类别词占位不算具体内容', () => {
+    expect(isVagueReason('具体界面操作后无反馈，用户无法确认操作结果')).toBe(true);
+    expect(isVagueReason('具体页面操作后无反馈，有绕过办法但用户体验差')).toBe(true);
+    expect(isVagueReason('相关代码逻辑存在缺陷')).toBe(true);
+  });
+
+  it('类别词的变体也能拦住（模型会自造近义说法）', () => {
+    // 改完「具体界面」它写「具体页面」，所以用模式匹配而非穷举
+    for (const w of ['具体页面', '某个操作', '某处功能', '相关位置', '具体模块']) {
+      expect(isVagueReason(`${w}存在问题`), w).toBe(true);
+    }
+  });
+
+  it('真实名词不受类别词规则影响', () => {
+    // 「设置页」是具体页面名，不是类别词
+    expect(isVagueReason('设置页保存后无反馈，用户无法判断操作结果')).toBe(false);
+    // 「预取模式」是具体功能名
+    expect(isVagueReason('预取模式下部分行卡住，需刷新页面')).toBe(false);
+  });
 });
 
 describe('isTaskCardUseful（ADR-045）', () => {
