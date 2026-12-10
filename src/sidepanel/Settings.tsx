@@ -73,7 +73,8 @@ export default function SettingsView({ settings, auth, onSave, onLogin }: Props)
           model: modelName.trim(),
           ...(key ? { apiKey: key } : {}),
           temperature: 0.2,
-          maxTokens: 2000,
+          // 推理模型的思考 token 计入预算，沿用 2000 会被思考过程吃光后返回空内容（ADR-059）
+          maxTokens: preset.maxTokens ?? 2000,
         },
       });
       setMsg('已保存');

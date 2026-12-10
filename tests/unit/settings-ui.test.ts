@@ -60,9 +60,9 @@ describe('设置页模型配置（ADR-058）', () => {
 
     // 默认就是 DeepSeek，端点已预填
     const baseUrlInput = container.querySelector<HTMLInputElement>('#baseUrl')!;
-    expect(baseUrlInput.value).toBe('https://api.deepseek.com/v1');
+    expect(baseUrlInput.value).toBe('https://api.deepseek.com');
     const modelSelect = container.querySelector<HTMLSelectElement>('#modelName')!;
-    expect(modelSelect.value).toBe('deepseek-chat');
+    expect(modelSelect.value).toBe('deepseek-flash');
 
     // 切到 OpenAI，端点与模型跟着换
     await act(async () => {
@@ -72,7 +72,7 @@ describe('设置页模型配置（ADR-058）', () => {
     expect(container.querySelector<HTMLInputElement>('#baseUrl')!.value).toBe(
       'https://api.openai.com/v1'
     );
-    expect(container.querySelector<HTMLSelectElement>('#modelName')!.value).toBe('gpt-4o-mini');
+    expect(container.querySelector<HTMLSelectElement>('#modelName')!.value).toBe('gpt-6-luna');
 
     // 没填 Key 时保存按钮禁用
     const saveBtn = [...container.querySelectorAll('button')].find(
@@ -103,8 +103,10 @@ describe('设置页模型配置（ADR-058）', () => {
     expect(saved.model).toMatchObject({
       provider: 'openai',
       baseUrl: 'https://api.openai.com/v1',
-      model: 'gpt-4o-mini',
+      model: 'gpt-6-luna',
       apiKey: 'sk-test',
+      // 推理模型的思考 token 计入预算，上限必须放大（ADR-059）
+      maxTokens: 8000,
     });
 
     await act(async () => root.unmount());

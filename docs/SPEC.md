@@ -1897,5 +1897,85 @@ ready → executing(confirm dialog) → ready(回执)
     填 Key 后保存内容正确；切到 Ollama 时不出现 Key 输入框。
     走渲染路径而非只读预设表，是 ADR-056 的教训。
 
+### ADR-059 推理模型不支持 temperature / max_tokens，请求体按服务商能力组装
+
+- **触发**：ADR-058 上线后用户直接质问「为什么 deepseek 显示 chat？api 不是 v4.1 flash 和 pro 吗」。
+  一查发现预设里的模型名**大面积过期**：
+  - DeepSeek `deepseek-chat` / `deepseek-reasoner` 已于 **2026-07-24 弃用**，现为
+    `deepseek-flash` / `deepseek-v4-pro`；
+  - Kimi `moonshot-v1` 全系**已下线**，现为 `kimi-k3` / `kimi-k3.1-pro`；
+  - 智谱 `glm-4-flash`、通义 `qwen-plus`、OpenAI `gpt-4o-mini` 同样不是当前推荐值。
+  用户照默认值配置只会拿到 `model_not_found`。
+- **更严重的问题（查文档时才发现）**：OpenAI GPT-6 全系是**推理模型**，有两条硬约束：
+  1. **拒绝 `temperature`**，传了就 400 `Unsupported value: 'temperature'`；
+  2. **只认 `max_completion_tokens`**，传 `max_tokens` 同样 400。
+  而客户端此前无条件发送 `temperature` + `max_tokens`——选 GPT 会直接调不通。
+  另外思考 token 计入预算，原来的 2000 上限常被思考过程吃光，返回空内容。
+- **决策**：
+  1. 按官方文档（2026-12）更新全部预设的端点与模型名。
+  2. `ProviderPreset` 增加三个可选能力声明：`tokenParam`、`supportsTemperature`、
+     `maxTokens`。**客户端按能力组装请求体，不按 provider 名写 if**——
+     否则每接一家都要改 client，正是 ADR-052 警告的重复逻辑。
+  3. 保存模型配置时用预设的 `maxTokens`（推理模型 8000），不再硬编码 2000。
+  4. 模型报错时把服务端返回的 `error.message` 带进提示。只报「模型返回 400」
+     用户无从判断是 Key 错、模型名错还是参数不支持。
+- **测试**：
+  - `tests/unit/providers.test.ts` 新增「不再使用任何已下线模型名」的黑名单断言，
+    锁住 `deepseek-chat` / `moonshot-v1-8k` / `gpt-4o-mini` 等 12 个过期名字不被填回。
+  - `tests/unit/model-request-body.test.ts`：用 mock fetch 断言**真正发出的请求体**——
+    普通模型发 `temperature` + `max_tokens`；GPT-6 不含 `temperature`、
+    改用 `max_completion_tokens`；错误信息包含服务端原因。
+    只测预设表不够，参数是在 client 里拼的。
+- **教训**：**「预设」的默认值必须能跑通，否则比不预设更糟**。
+  填错模型名时用户看到的是 `model_not_found`，会以为插件坏了。
+
+### ADR-060 Ollama 拒绝 chrome-extension:// 来源，所有模型调用 403
+
+- **触发**：用户报「回复草稿 → 模型返回 403」，同时概览全部显示「判定不完整」、
+  详情卡没有摘要 / 动作建议 / 任务卡。用户直接质问「赶紧修复」。
+- **根因（实测三条请求对比）**：
+  ```
+  不带 Origin 头              → HTTP 200  ✅
+  Origin: chrome-extension://… → HTTP 403  ❌ ← Chrome 扩展 fetch 带的就是这个
+  Origin: http://localhost     → HTTP 200  ✅
+  ```
+  Ollama 用 `OLLAMA_ORIGINS` 做来源白名单，**默认不含 `chrome-extension://`**。
+  于是扩展发出的每一个模型请求都被 403 拒绝。
+- **为什么连症状都串起来了**：模型调用全失败 → `judgeSafely` / `buildReportSafely`
+  静默降级 → `judgement = null`、`report = null` → 摘要、严重度、动作建议、任务卡
+  全部为空，卡片只剩规则层能算出的类型。**一个根因，五个症状。**
+- **为什么前几轮一直验证不出来（最重要的教训）**：
+  所有诊断脚本都用 Node `fetch` 直接请求 Ollama——**Node 不发 Origin 头**，
+  所以永远 200。我据此反复得出「模型正常、代码没问题」，甚至误判为缓存问题。
+  **验证环境的请求特征和真实运行环境不一致，验证就等于没做。**
+  具体到这里：浏览器扩展的请求一定带 `Origin`，这是必须被验证的一部分。
+- **决策**：
+  1. 用 `declarativeNetRequest` 在扩展侧移除发往模型端点的 `origin` 请求头，
+     让请求等价于上面测到的 200 情形。
+     `Origin` 是浏览器受保护头，JS 无法删改，只能由 DNR 在网络层处理。
+  2. 规则只作用于**该端点域名 + `xmlhttprequest`**，不波及其他请求。
+     端点变化时（保存设置 / SW 启动）重新对齐，避免旧规则残留。
+  3. 加 `declarativeNetRequest` 权限（不是 `*_with_content_scripts`，不读页面内容）。
+  4. **兜底**：403 时给出可操作提示（设 `OLLAMA_ORIGINS=*` 或改用云端），
+     而不是只抛「模型返回 403」。
+  5. **降级不再静默**：`TriageCard` 新增 `modelError` 字段，把失败原因带回 UI，
+     详情卡与概览行都显式展示。此前用户只看到「判定不完整」，无从判断是
+     403、连不上、还是模型输出不合规。
+- **验证**（这次先验证请求特征，再验证逻辑）：
+  - 三条请求对比脚本确认 403 只在 `chrome-extension://` 来源出现；
+  - 移除 Origin 后同一端点返回 200，确认修复方向正确；
+  - `tests/unit/origin-rule.test.ts` 五条：域名提取 / 只作用 XHR /
+    云端端点 / 未配置返回 null / 非法 URL 不抛错。
+- **教训**：
+  1. **验证必须复刻真实请求特征**（头、来源、协议），否则只是自证清白。
+     此前所有「模型正常」的结论都建立在缺失 Origin 头的请求上。
+  2. **静默降级是 bug 的放大器**。一个 403 被降级链吃掉后，变成
+     「没有摘要 / 没有建议 / 没有任务卡 / 判定不完整」四个互不相关的表象，
+     排查成本成倍上升。降级可以，但原因必须可见。
+
+  凡是写死的第三方标识（模型名、端点、参数名），都必须查当前官方文档，
+  且用测试锁住，避免下次改回来。
+
+
 
 

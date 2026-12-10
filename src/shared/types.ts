@@ -336,6 +336,15 @@ export const TriageCardSchema = z.object({
   inProgress: z.boolean().default(false),
   /** 为什么判定为进行中，供 UI 解释；非进行中为空串 */
   inProgressReason: z.string().default(''),
+  /**
+   * 模型调用失败的原因（ADR-058）。
+   *
+   * 模型失败时全链路静默降级（judgeSafely / buildReportSafely 返回 null），
+   * 结果卡片字段大面积为空，用户只看到「判定不完整」却不知道是网络问题、
+   * 403 来源限制、还是模型输出不合规。这里把真实原因带回 UI。
+   * 空串表示模型调用正常。
+   */
+  modelError: z.string().default(''),
   model: z.object({
     provider: ModelProviderSchema,
     name: z.string(),

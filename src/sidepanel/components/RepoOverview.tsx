@@ -195,13 +195,15 @@ function RepoRow({
             {card?.isSpam && <span className="badge badge-low">疑似推广</span>}
           </>
         ) : card ? (
-          // 卡片存在但 verdict 为 null（ADR-057）：说明**已经分析过了**，
-          // 只是模型没给出可用结论（输出不合规 / 超时被降级）。
-          // 旧版这里一律显示「未分析」，用户看到「已分析 10 条」却每行「未分析」，
-          // 完全无法判断到底跑没跑——把「降级」伪装成「没做」是最糟的反馈。
+          // 卡片存在但 verdict 为 null（ADR-057 / ADR-060）：说明**已经分析过了**，
+          // 只是模型调用失败或被降级。旧版这里一律显示「未分析」，
+          // 用户看到「已分析 10 条」却每行「未分析」，完全无法判断到底跑没跑。
           <>
             <span className="badge">{TYPE_LABEL[card.type.value]}</span>
-            <span className="badge badge-low" title="模型未返回可用的严重度结论，可点「重新分析」重试">
+            <span
+              className="badge badge-low"
+              title={card.modelError || '模型未返回可用结论，可点「重新分析」重试'}
+            >
               判定不完整
             </span>
           </>
@@ -211,6 +213,12 @@ function RepoRow({
           </span>
         )}
       </div>
+      {/* 失败原因（ADR-060）：一行足够，别让用户只看到「判定不完整」却不知为何 */}
+      {!verdict && card?.modelError && (
+        <div className="error" style={{ fontSize: 11, marginTop: 2 }}>
+          {card.modelError}
+        </div>
+      )}
       {reason && (
         <div className="muted" style={{ fontSize: 11, marginTop: 2 }}>
           {reason}

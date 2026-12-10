@@ -46,6 +46,7 @@ function emptyClosedCard(key: IssueKey, title: string): TriageCard {
     issueState: 'closed',
     inProgress: false,
     inProgressReason: '',
+    modelError: '',
     model: { provider: 'ollama', name: '' },
     generatedAt: Date.now(),
     promptVersion: PROMPT_VERSION,

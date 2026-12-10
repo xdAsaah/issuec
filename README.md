@@ -63,15 +63,15 @@ pnpm build
 
 | 服务商 | 端点 | 默认模型 |
 |---|---|---|
-| DeepSeek | `https://api.deepseek.com/v1` | `deepseek-chat` |
-| OpenAI（GPT） | `https://api.openai.com/v1` | `gpt-4o-mini` |
-| Kimi（Moonshot） | `https://api.moonshot.cn/v1` | `moonshot-v1-8k` |
-| 智谱 GLM | `https://open.bigmodel.cn/api/paas/v4` | `glm-4-flash` |
-| 通义千问 | `https://dashscope.aliyuncs.com/compatible-mode/v1` | `qwen-plus` |
-| 本机 Ollama | `http://localhost:11434/v1` | `qwen2.5:7b` |
+| DeepSeek | `https://api.deepseek.com` | `deepseek-flash` |
+| OpenAI（GPT） | `https://api.openai.com/v1` | `gpt-6-luna` |
+| Kimi（Moonshot） | `https://api.moonshot.cn/v1` | `kimi-k3` |
+| 智谱 GLM | `https://open.bigmodel.cn/api/paas/v4` | `glm-4.7-flash`（免费） |
+| 通义千问 | `https://dashscope.aliyuncs.com/compatible-mode/v1` | `qwen3.6-flash` |
+| 本机 Ollama | `http://localhost:11434/v1` | `qwen3:8b` |
 | 自定义 | 自行填写 | 自行填写 |
 
-建议用 7B 及以上模型，更小的模型 JSON 合规率明显下降。
+建议用 7B 及以上模型，更小的模型 JSON 合规率明显下降。模型名会随服务商迭代失效，设置页下拉里的名字以官方文档为准，可自行改。
 
 ## 工作原理
 

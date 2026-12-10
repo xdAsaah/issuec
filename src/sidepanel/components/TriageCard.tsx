@@ -339,6 +339,17 @@ export default function TriageCardView({
             <span className="muted">置信度 {Math.round(card.type.confidence * 100)}%</span>
           </span>
         </div>
+        {/* 模型调用失败（ADR-060）：必须显式告知原因。
+            此前静默降级，用户看到「判定不完整」但不知道是 403、连不上、还是输出不合规，
+            以为插件坏了。现在把真实原因摆出来，并给出可操作的下一步。 */}
+        {card.modelError && (
+          <div className="error" style={{ marginTop: 8, fontSize: 12 }}>
+            模型调用失败：{card.modelError}
+            <div className="muted" style={{ fontSize: 11, marginTop: 4 }}>
+              在「设置」里检查模型端点后点「重新分析」重试。
+            </div>
+          </div>
+        )}
         {/* 已关闭 / 进行中说明（ADR-037 / ADR-038）：
             明确告诉用户不用动手，而不是让他自己从标题判断 */}
         {card.issueState === 'closed' && (

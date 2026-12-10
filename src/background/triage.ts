@@ -140,38 +140,53 @@ export async function triageIssue(key: IssueKey, deps: TriageDeps): Promise<Tria
     proposedSolution: extractProposedSolution(allText),
   };
 
+  // 模型失败原因收集器（ADR-060）：降级是必要的（不能让一条失败毁掉整卡），
+  // 但必须把原因带回 UI，否则用户只看到「判定不完整」却无从下手。
+  let modelError = '';
+  const noteError = (msg: string): void => {
+    if (!modelError) modelError = msg;
+  };
+
   // 轻量模式走精简提示词（ADR-034）：只要求 type/severity/oneLiner/isSpam，
   // 输出短 → 单条更快。完整模式才需要重复候选/负责人/标签。
   const judgement: FullJudgement | null = deps.light
-    ? await judgeLightSafely(deps.model, {
-        title: bundle.title,
-        body: bundle.body,
-        labels: bundle.labels,
-        localSignals: {
-          typePrior: localSignals.typePrior,
-          spamSignals: localSignals.spamSignals,
-          errorSignals: localSignals.errorSignals,
-          paths: localSignals.paths,
+    ? await judgeLightSafely(
+        deps.model,
+        {
+          title: bundle.title,
+          body: bundle.body,
+          labels: bundle.labels,
+          localSignals: {
+            typePrior: localSignals.typePrior,
+            spamSignals: localSignals.spamSignals,
+            errorSignals: localSignals.errorSignals,
+            paths: localSignals.paths,
+          },
         },
-      })
-    : await judgeSafely(deps.model, {
-        title: bundle.title,
-        body: bundle.body,
-        labels: bundle.labels,
-        state: issueStateOf(bundle),
-        commentExcerpts: bundle.comments.map((c) => c.body),
-        knownGaps: ruleQuality.gaps.map((g) => g.field),
-        duplicateCandidates: duplicateHits.map((h) => ({
-          number: h.number,
-          title: h.title,
-          state: h.state,
-          excerpt: h.body,
-          similarity: h.similarity,
-        })),
-        ownerCandidates: ownerPool.map((o) => o.login),
-        labelCandidates: labelPool,
-        localSignals,
-      });
+        noteError
+      )
+    : await judgeSafely(
+        deps.model,
+        {
+          title: bundle.title,
+          body: bundle.body,
+          labels: bundle.labels,
+          state: issueStateOf(bundle),
+          commentExcerpts: bundle.comments.map((c) => c.body),
+          knownGaps: ruleQuality.gaps.map((g) => g.field),
+          duplicateCandidates: duplicateHits.map((h) => ({
+            number: h.number,
+            title: h.title,
+            state: h.state,
+            excerpt: h.body,
+            similarity: h.similarity,
+          })),
+          ownerCandidates: ownerPool.map((o) => o.login),
+          labelCandidates: labelPool,
+          localSignals,
+        },
+        noteError
+      );
   const type = resolveType(prior, judgement);
 
   // 规则与模型类型冲突时记录为证据（ADR-028）。
@@ -278,6 +293,7 @@ export async function triageIssue(key: IssueKey, deps: TriageDeps): Promise<Tria
     issueState,
     inProgress: progress.inProgress,
     inProgressReason: progress.reason,
+    modelError,
     model: { provider: deps.model.provider, name: deps.model.model },
     generatedAt: Date.now(),
     promptVersion: PROMPT_VERSION,
@@ -688,14 +704,22 @@ function normalizeGapField(field: string): string {
   return GAP_FIELD_ALIASES[key] ?? field.trim();
 }
 
-/** 模型失败降级：返回 null，由各 resolve 函数回退到规则结果 */
+/**
+ * 模型失败降级：返回 null，由各 resolve 函数回退到规则结果。
+ *
+ * 同时通过 onError 回调把失败原因传出去（ADR-060）：
+ * 静默降级会让用户看到一张几乎空白的卡却不知为何，
+ * 必须把「403 来源被拒 / 连不上 / 输出不合规」这类真实原因带回 UI。
+ */
 async function judgeSafely(
   model: ModelConfig,
-  input: Parameters<typeof judgeIssue>[1]
+  input: Parameters<typeof judgeIssue>[1],
+  onError?: (msg: string) => void
 ): Promise<FullJudgement | null> {
   try {
     return await judgeIssue(model, input);
-  } catch {
+  } catch (e) {
+    onError?.(e instanceof Error ? e.message : String(e));
     return null;
   }
 }
@@ -708,12 +732,14 @@ async function judgeSafely(
  */
 async function judgeLightSafely(
   model: ModelConfig,
-  input: Parameters<typeof judgeIssueLight>[1]
+  input: Parameters<typeof judgeIssueLight>[1],
+  onError?: (msg: string) => void
 ): Promise<FullJudgement | null> {
   let light: LightJudgement;
   try {
     light = await judgeIssueLight(model, input);
-  } catch {
+  } catch (e) {
+    onError?.(e instanceof Error ? e.message : String(e));
     return null;
   }
   return {

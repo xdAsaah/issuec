@@ -1,7 +1,9 @@
 // 统一模型客户端：OpenAI Chat Completions 兼容协议（ADR-006）。
 //
 // Ollama 与云端共用同一实现，差异只在 baseUrl 与是否带 apiKey。
+// 唯一的例外是推理模型的参数差异（ADR-059）：见 buildChatBody。
 import { ERROR_CODES, MODEL_TIMEOUT_MS } from '@shared/constants';
+import { getProviderPreset } from '@shared/providers';
 import type { ModelConfig } from '@shared/types';
 
 import { FullJudgementSchema, LightJudgementSchema, ReportJudgementSchema, type FullJudgement, type LightJudgement, type ReportJudgement } from './schemas';
@@ -202,6 +204,37 @@ const REPAIR_PIPELINE: ((json: string) => string)[] = [
   (s) => closeTruncated(stripTrailingCommas(repairInvalidJson(normalizeSmartQuotes(s)))),
 ];
 
+/**
+ * 构造请求体，处理推理模型的参数差异（ADR-059）。
+ *
+ * 推理模型（OpenAI GPT-6 全系）有两条硬约束：
+ * 1. 拒绝 `temperature`——传了就 400「Unsupported value: 'temperature'」；
+ * 2. 只认 `max_completion_tokens`，传 `max_tokens` 同样 400。
+ *
+ * 这两条不是「新字段更好」，而是**不照做就完全调不通**。
+ * 能力差异由服务商预设声明（ProviderPreset.tokenParam / supportsTemperature），
+ * 客户端不按 provider 名写 if——否则每接一家都要改这里，正是 ADR-052 警告的重复逻辑。
+ */
+function buildChatBody(
+  config: ModelConfig,
+  system: string,
+  user: string,
+  maxTokens: number
+): Record<string, unknown> {
+  const preset = getProviderPreset(config.provider);
+  const body: Record<string, unknown> = {
+    model: config.model,
+    messages: [
+      { role: 'system', content: system },
+      { role: 'user', content: user },
+    ],
+  };
+  // 未声明时按传统对话模型处理：发 temperature、用 max_tokens
+  if (preset.supportsTemperature !== false) body.temperature = config.temperature;
+  body[preset.tokenParam ?? 'max_tokens'] = maxTokens;
+  return body;
+}
+
 async function chat(
   config: ModelConfig,
   system: string,
@@ -218,20 +251,30 @@ async function chat(
         'Content-Type': 'application/json',
         ...(config.apiKey ? { Authorization: `Bearer ${config.apiKey}` } : {}),
       },
-      body: JSON.stringify({
-        model: config.model,
-        temperature: config.temperature,
-        max_tokens: maxTokensOverride ?? config.maxTokens,
-        messages: [
-          { role: 'system', content: system },
-          { role: 'user', content: user },
-        ],
-      }),
+      body: JSON.stringify(
+        buildChatBody(config, system, user, maxTokensOverride ?? config.maxTokens)
+      ),
       signal: controller.signal,
     });
 
     if (!res.ok) {
-      throw new ModelError(ERROR_CODES.MODEL_UNREACHABLE, `模型返回 ${res.status}`);
+      // 403 且端点是本地/局域网 Ollama：几乎必然是来源白名单问题（ADR-060）。
+      // 只说「模型返回 403」用户完全无从下手，必须告诉他具体改什么。
+      if (res.status === 403) {
+        throw new ModelError(
+          ERROR_CODES.MODEL_UNREACHABLE,
+          '模型服务拒绝了扩展请求（403）。' +
+            '若使用 Ollama，请在其启动环境设置 OLLAMA_ORIGINS=* 后重启；' +
+            '或改用 OpenAI 兼容的云端服务。'
+        );
+      }
+      // 带上服务端返回的正文片段：推理模型最常见的失败是参数不被接受，
+      // 只报「模型返回 400」用户无从下手，必须能看到具体是哪个参数。
+      const detail = await readErrorDetail(res);
+      throw new ModelError(
+        ERROR_CODES.MODEL_UNREACHABLE,
+        `模型返回 ${res.status}${detail ? `：${detail}` : ''}`
+      );
     }
     const json = (await res.json()) as ChatResponse;
     return json.choices?.[0]?.message?.content ?? '';
@@ -241,6 +284,22 @@ async function chat(
     throw new ModelError(ERROR_CODES.MODEL_UNREACHABLE, `无法连接模型服务：${reason}`);
   } finally {
     clearTimeout(timer);
+  }
+}
+
+/** 从错误响应里取一句可读的原因，取不到就返回空串 */
+async function readErrorDetail(res: Response): Promise<string> {
+  try {
+    const text = await res.text();
+    if (!text) return '';
+    try {
+      const json = JSON.parse(text) as { error?: { message?: string } };
+      return json.error?.message ?? text.slice(0, 200);
+    } catch {
+      return text.slice(0, 200);
+    }
+  } catch {
+    return '';
   }
 }
 

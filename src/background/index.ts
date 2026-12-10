@@ -2,11 +2,18 @@
 import { PING } from '@shared/constants';
 import { safeParseRequest } from '@shared/messages';
 
+import { syncModelOriginRule } from './model/origin-rule';
 import { route } from './router';
+import { getSettings } from './settings';
 
 chrome.runtime.onInstalled.addListener(() => {
   console.log('[issuec] installed');
 });
+
+// SW 每次启动都同步一次 Origin 规则（ADR-060）。
+// 动态规则是持久化的，但用户可能改了端点、或规则曾被清空，
+// 启动时对齐一次最省心——成本只有一次 getDynamicRules。
+void getSettings().then((s) => syncModelOriginRule(s.model?.baseUrl ?? null));
 
 chrome.action.onClicked.addListener(async (tab) => {
   if (tab.windowId !== undefined) {

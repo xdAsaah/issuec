@@ -24,6 +24,7 @@ import { GithubError } from './github/client';
 import { dedupeTriage } from './inflight';
 import { failJob, finishJob, getJob, isStale, startJob, updateJobStage } from './jobs';
 import { ModelError } from './model/client';
+import { syncModelOriginRule } from './model/origin-rule';
 import { getRepoStyle } from './style';
 import {
   getAuthRecord,
@@ -423,6 +424,8 @@ export async function route(req: Request, senderTabId?: number): Promise<Respons
 
     case 'SAVE_SETTINGS':
       await saveSettings(req.settings);
+      // 端点可能变了：重新对齐 Origin 规则，否则新端点仍会被 Ollama 403（ADR-060）
+      await syncModelOriginRule(req.settings.model?.baseUrl ?? null);
       return { type: 'OK' };
 
     case 'GET_AUTH_STATUS':
